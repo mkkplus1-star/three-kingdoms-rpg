@@ -815,7 +815,7 @@
     }
     if (kind === 'ally') {
       if (f.relation < 20) return res('동맹', '아직 동맹을 맺을 만한 사이가 아니다. (관계 ' + f.relation + '/20)');
-      if (E.chance(30 + charm * 0.35 + f.relation * 0.3)) {
+      if (E.chance(30 + charm * 0.35 + f.relation * 0.3 + E.diplomacyBonusPct())) {
         f.relation = E.clamp(f.relation + 20, -100, 100);
         E.state.world.flags['ally_' + target] = true;
         E.news(p.name + '과 ' + E.factionName(target) + '이(가) 동맹을 맺었다.');
