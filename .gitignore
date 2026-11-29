@@ -1,0 +1,12 @@
+# 검증용 임시 파일
+screenshots/
+tmp/
+test-*.html
+test-*.js
+*.log
+
+# OS / 편집기
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

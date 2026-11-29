@@ -1,0 +1,1814 @@
+/* ============================================================
+   삼국지 · 장수열전 — UI
+   ============================================================ */
+(function (global) {
+  'use strict';
+  const D = global.DATA, E = global.E, C = global.C, A = global.A;
+  const UI = {};
+  UI.screen = 'title';
+  UI.place = 'office';
+  UI.tab = 'overview';
+  UI.mapSel = null;
+  UI.busy = false;
+
+  /* ---------------- 사운드 ---------------- */
+  const Snd = {
+    ctx: null, on: true, bgmTimer: null,
+    init: function () {
+      if (this.ctx) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      } catch (e) { this.ctx = null; }
+    },
+    tone: function (freq, dur, type, gain, slideTo) {
+      if (!this.on || !this.ctx) return;
+      try {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = type || 'sine'; o.frequency.value = freq;
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, this.ctx.currentTime + dur);
+        g.gain.value = gain || 0.05;
+        g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(); o.stop(this.ctx.currentTime + dur);
+      } catch (e) { }
+    },
+    noise: function (dur, gain, freq) {
+      if (!this.on || !this.ctx) return;
+      try {
+        const rate = this.ctx.sampleRate, len = Math.floor(rate * dur);
+        const buf = this.ctx.createBuffer(1, len, rate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = this.ctx.createBufferSource(); src.buffer = buf;
+        const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq || 1800; bp.Q.value = 1.2;
+        const g = this.ctx.createGain(); g.gain.value = gain || 0.08;
+        src.connect(bp); bp.connect(g); g.connect(this.ctx.destination);
+        src.start();
+      } catch (e) { }
+    },
+    sfx: function (name) {
+      this.init();
+      if (!this.on) return;
+      switch (name) {
+        case 'click': this.tone(520, 0.06, 'triangle', 0.03); break;
+        case 'sword': this.noise(0.18, 0.12, 2400); this.tone(180, 0.12, 'sawtooth', 0.05, 90); break;
+        case 'drum': this.tone(70, 0.35, 'sine', 0.18, 45); break;
+        case 'gong': this.tone(196, 1.4, 'sine', 0.07, 180); this.tone(294, 1.2, 'sine', 0.04, 270); break;
+        case 'coin': this.tone(880, 0.08, 'square', 0.03); setTimeout(() => this.tone(1320, 0.1, 'square', 0.025), 70); break;
+        case 'death': this.tone(110, 1.8, 'sine', 0.09, 55); break;
+        case 'win': this.tone(392, 0.25, 'triangle', 0.06); setTimeout(() => this.tone(523, 0.3, 'triangle', 0.06), 180); setTimeout(() => this.tone(659, 0.5, 'triangle', 0.06), 380); break;
+        case 'lose': this.tone(220, 0.5, 'sine', 0.07, 110); break;
+        case 'open': this.tone(330, 0.12, 'triangle', 0.035, 440); break;
+        case 'bad': this.tone(140, 0.25, 'square', 0.05, 90); break;
+      }
+    },
+    toggle: function () {
+      this.on = !this.on;
+      if (!this.on) this.stopBgm();
+      try { localStorage.setItem('tg_sound', this.on ? '1' : '0'); } catch (e) { }
+      return this.on;
+    },
+    startBgm: function () {
+      if (!this.ctx || !this.on) return;
+      this.stopBgm();
+      const scale = [220, 247, 262, 294, 330, 392, 440];
+      const step = () => {
+        if (!this.on) return;
+        const f = scale[Math.floor(Math.random() * scale.length)];
+        this.tone(f, 1.4, 'sine', 0.012);
+        this.bgmTimer = setTimeout(step, 2600 + Math.random() * 2400);
+      };
+      step();
+    },
+    stopBgm: function () { if (this.bgmTimer) { clearTimeout(this.bgmTimer); this.bgmTimer = null; } }
+  };
+  UI.sfx = function (n) { Snd.sfx(n); };
+  UI.soundOn = function () { return Snd.on; };
+
+  /* ---------------- 유틸 ---------------- */
+  const $ = function (sel) { return document.querySelector(sel); };
+  const $$ = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+  UI.esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  const esc = UI.esc;
+  function pct(v, max) { return E.clamp(Math.round(v / max * 100), 0, 100) + '%'; }
+  UI.pct = pct;
+
+  /* ---------------- 화면 ---------------- */
+  UI.show = function (name) {
+    UI.screen = name;
+    $$('.screen').forEach(s => s.classList.remove('active'));
+    const el = document.getElementById('screen-' + name);
+    if (el) el.classList.add('active');
+    const inGame = !!E.state && name !== 'title' && name !== 'create' && name !== 'end';
+    $('#hud').classList.toggle('hidden', !inGame);
+    $('#logbar').classList.toggle('hidden', !inGame);
+    window.scrollTo(0, 0);
+  };
+
+  /* ---------------- HUD ---------------- */
+  UI.renderHUD = function () {
+    const s = E.state;
+    if (!s) return;
+    const p = s.player;
+    $('#hud-era').textContent = D.eraName(s.year);
+    $('#hud-ym').textContent = s.year + '년 ' + s.month + '월';
+    const apEl = $('#hud-ap');
+    apEl.innerHTML = '행동 <b>' + s.ap + '</b>/' + (p.apMax || 3);
+    apEl.classList.toggle('empty', s.ap === 0);
+    $('#hud-title').textContent = E.rankName();
+    $('#hud-name').textContent = p.name;
+    const goldEl = $('#res-gold'); goldEl.textContent = Math.round(p.gold).toLocaleString();
+    $('#res-food').textContent = Math.round(p.food).toLocaleString();
+    $('#res-troops').textContent = p.troops.toLocaleString();
+    $('#res-morale').textContent = Math.round(p.morale);
+    goldEl.parentElement.classList.toggle('low', p.gold < 50);
+    $('#res-food').parentElement.classList.toggle('low', p.food < 10);
+    $('#bar-hp').style.width = pct(p.hp, p.maxHp);
+    $('#val-hp').textContent = Math.round(p.hp);
+    $('#bar-fame').style.width = pct(p.fame, 100);
+    $('#val-fame').textContent = Math.round(p.fame);
+    $('#bar-infamy').style.width = pct(p.infamy, 100);
+    $('#val-infamy').textContent = Math.round(p.infamy);
+    $('#btn-sound').classList.toggle('off', !Snd.on);
+    $$('.navbtn[data-nav]').forEach(b => {
+      if (b.dataset.nav === UI.screen) b.classList.add('active'); else b.classList.remove('active');
+    });
+  };
+
+  UI.renderLogbar = function () {
+    const s = E.state;
+    if (!s) return;
+    const last = s.log.slice(-2);
+    $('#logbar').innerHTML = last.map((l, i) => '<div class="line' + (i === last.length - 1 ? ' latest' : '') + '">' + (i === 0 ? '<span class="dim">…</span> ' : '') + esc(l.t) + '</div>').join('');
+  };
+
+  /* ---------------- 타이틀 ---------------- */
+  UI.renderTitle = function () {
+    const hasSave = E.hasAnySave();
+    const saves = E.listSaves().filter(x => !x.empty);
+    const latest = saves.sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    UI.show('title');
+    $('#screen-title').innerHTML =
+      '<div class="title-wrap">' +
+      '<div class="title-copy">' +
+      '<div class="eyebrow">三國志 · 將帥列傳</div>' +
+      '<h1 class="title-main">삼국지<br><span class="accent">장수열전</span></h1>' +
+      '<div class="title-sub">한 사람의 장수로, 이 난세를 살아남아라</div>' +
+      '<p class="title-desc">184년 황건적의 난. 천하는 곧 피로 물들 것이다. 너는 이름 없는 한 사람이다. 칼을 들든, 책을 들든, 사람을 얻든 — 이 역사의 어느 자리에 서겠는가.</p>' +
+      '<div class="title-btns">' +
+      (hasSave && latest ? '<button class="btn primary" data-act="continue">이어하기 — ' + esc(latest.name) + ' · ' + latest.year + '년 ' + latest.month + '월</button>' : '') +
+      '<button class="btn ' + (hasSave ? '' : 'primary') + '" data-act="newgame">새 게임 시작</button>' +
+      '<button class="btn ghost small" data-act="intro">게임 소개 · 조작법</button>' +
+      '</div>' +
+      '<div class="title-foot">ver 1.0 · 저장은 브라우저에 남습니다</div>' +
+      '</div>' +
+      '<div class="title-art">' + UI.titleArt() + '</div>' +
+      '</div>';
+    UI.bindTitle();
+  };
+
+  UI.titleArt = function () {
+    return '<svg viewBox="0 0 600 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      '<defs>' +
+      '<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2e2318"/><stop offset=".5" stop-color="#1e1710"/><stop offset="1" stop-color="#0f0c09"/></linearGradient>' +
+      '<radialGradient id="moon" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#f4e6c4" stop-opacity=".9"/><stop offset=".55" stop-color="#e6cf9f" stop-opacity=".35"/><stop offset="1" stop-color="#e0c78c" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="mt1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2016"/><stop offset="1" stop-color="#15100b"/></linearGradient>' +
+      '<linearGradient id="mt2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a140e"/><stop offset="1" stop-color="#0a0806"/></linearGradient>' +
+      '<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8b25e" stop-opacity=".1"/><stop offset=".5" stop-color="#d8b25e" stop-opacity="0"/></linearGradient>' +
+      '</defs>' +
+      '<rect width="600" height="500" fill="url(#sky)"/>' +
+      '<circle cx="418" cy="126" r="150" fill="url(#moon)"/>' +
+      '<circle cx="418" cy="126" r="46" fill="#f4e7c6" opacity=".92"/>' +
+      '<circle cx="418" cy="126" r="104" fill="none" stroke="#e8d6a8" stroke-opacity=".12"/>' +
+      // 원경 산맥
+      '<path d="M0 300 L64 232 L118 270 L188 188 L248 262 L304 218 L368 278 L428 236 L498 290 L558 250 L600 274 L600 500 L0 500 Z" fill="url(#mt1)" opacity=".9"/>' +
+      '<path d="M0 352 L58 310 L136 346 L208 296 L288 344 L358 310 L438 354 L518 318 L600 350 L600 500 L0 500 Z" fill="url(#mt2)"/>' +
+      // 옅은 수직 제목
+      '<g opacity=".5" font-family="Pretendard,sans-serif" font-size="19" fill="#c9a961" letter-spacing="6">' +
+      '<text x="42" y="96">亂</text><text x="42" y="128">世</text><text x="42" y="160">英</text><text x="42" y="192">雄</text>' +
+      '</g>' +
+      '<line x1="36" y1="210" x2="36" y2="276" stroke="#c9a961" stroke-opacity=".35" stroke-width="1"/>' +
+      // 성벽과 깃발
+      '<g opacity=".92">' +
+      '<path d="M0 452 H214 V500 H0 Z" fill="#070504"/>' +
+      '<path d="M0 436 h22 v16 h16 v-16 h22 v16 h16 v-16 h22 v16 h16 v-16 h22 v16 h16 v-16 h22 v80 H0 Z" fill="#0a0705"/>' +
+      '<rect x="78" y="462" width="34" height="38" fill="#000"/>' +
+      '<path d="M196 500 l3 -104 h7 l-2 104z" fill="#2a2016"/>' +
+      '<path d="M204 398 q40 6 44 30 q-30 12 -44 30 z" fill="#9c3529" opacity=".95"/>' +
+      '<path d="M204 398 q40 6 44 30" stroke="#c05a48" stroke-opacity=".3" fill="none" stroke-width="1"/>' +
+      '</g>' +
+      // 언덕
+      '<path d="M0 470 Q120 440 250 460 T600 448 L600 500 L0 500 Z" fill="#050403"/>' +
+      // 장수 실루엣
+      '<g fill="#040302">' +
+      '<circle cx="466" cy="368" r="9.5"/>' +
+      '<path d="M466 378 l7 4 l5 26 l-4 30 h-6 l-2 -26 -2 26 h-6 l-4 -30 l4 -26z"/>' +
+      '<path d="M459 382 q-16 14 -26 44 q16 -8 26 -18z" opacity=".95"/>' +
+      '<path d="M474 384 q10 16 12 40 q-10 -10 -14 -22z" opacity=".9"/>' +
+      '<path d="M489 322 l-3 126" stroke="#040302" stroke-width="2.6" fill="none"/>' +
+      '<path d="M486 322 l4 -26 l5 26 z"/>' +
+      '<path d="M480 404 q-30 26 -44 64 q30 -16 46 -40z" opacity=".85"/>' +
+      '</g>' +
+      // 안개와 붓터치
+      '<rect x="0" y="430" width="600" height="70" fill="#050403" opacity=".55"/>' +
+      '<g stroke="#d8b25e" stroke-opacity=".1" fill="none" stroke-width="1">' +
+      '<path d="M24 486 q70 -16 140 -2"/><path d="M300 490 q90 -14 170 -2"/>' +
+      '</g>' +
+      '<rect width="600" height="500" fill="url(#fade)"/>' +
+      '</svg>';
+  };
+
+  UI.bindTitle = function () {
+    $$('#screen-title [data-act]').forEach(b => {
+      b.addEventListener('click', function () {
+        UI.sfx('click');
+        const act = b.dataset.act;
+        if (act === 'newgame') UI.renderCreate();
+        else if (act === 'continue') UI.showSaves(true);
+        else if (act === 'intro') UI.introModal();
+      });
+    });
+  };
+
+  /* ---------------- 게임 소개 ---------------- */
+  UI.introModal = function () {
+    UI.modal({
+      title: '이 게임에 대하여',
+      eyebrow: '三國志 · 將帥列傳',
+      html: '<p>184년, 황건적의 난. 너는 이름 없는 한 사람으로 시작한다. 매달 세 번의 행동으로 살아남아야 한다.</p>' +
+        '<p><b class="gold">할 수 있는 것</b><br>· 도시를 돌며 관아·주점·훈련장·시장·저택·성문에서 행동한다.<br>· 세력에 들어가 장수가 되고, 공적을 쌓아 승진한다. 태수와 군주가 될 수도 있다.<br>· 전투와 일기토로 성을 빼앗고, 다른 세력과 동맹·이간질을 한다.<br>· 70여 명의 삼국지 인물과 인연을 맺고, 사랑하고, 아이를 낳는다.<br>· 죽으면 자녀가 가문을 잇는다.</p>' +
+        '<p><b class="gold">시작 방식</b><br>· <b>나만의 장수</b>: 출신과 능력치를 직접 만든다.<br>· <b>실존 인물</b>: 조조·유비·관우·여포·손견·동탁·원소 등으로 그 시대에 시작한다.</p>' +
+        '<p><b class="gold">주의</b><br>자금·군량·병력·사기·체력·수명이 모두 빡빡하다. 무리한 전투와 모반은 죽음을 부른다. 선택은 되돌릴 수 없다.</p>' +
+        '<p class="dim small">단축키: 1~6 장소 이동 · M 지도 · C 인물 · Space 다음 달</p>',
+      actions: [{ label: '알겠다', cls: 'primary', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  /* ---------------- 캐릭터 생성 ---------------- */
+  UI.create = { origin: 'noble', stats: { might: 0, intel: 0, politics: 0, charm: 0, command: 0 }, points: 30, name: '', gender: 'm', age: 22, city: 'luoyang', mode: 'custom', presetId: null };
+
+  UI.renderCreate = function () {
+    UI.show('create');
+    const c = UI.create;
+    const modeBtns = '<div class="mode-switch">' +
+      '<button class="' + (c.mode === 'custom' ? 'on' : '') + '" data-mode="custom">나만의 장수</button>' +
+      '<button class="' + (c.mode === 'preset' ? 'on' : '') + '" data-mode="preset">실존 인물로 살기</button>' +
+      '</div>';
+    if (c.mode === 'preset') {
+      const sel = D.presets.find(p => p.id === c.presetId);
+      $('#screen-create').innerHTML =
+        '<div class="create-wrap">' +
+        '<div class="create-head"><h2>누구로 살아볼까</h2><p>역사 속 인물의 몸으로, 그 시대의 갈림길에 서본다.</p>' + modeBtns + '</div>' +
+        '<div class="preset-grid">' + D.presets.map(p => {
+          const ch = D.chars.find(x => x.id === p.charId);
+          return '<button class="preset-card' + (c.presetId === p.id ? ' sel' : '') + '" data-preset="' + p.id + '">' +
+            '<div class="pc-top"><span class="pc-name">' + p.name + '</span><span class="pc-hanja">' + (ch ? ch.hanja : '') + '</span></div>' +
+            '<div class="pc-tag">' + (p.tagline || '') + '</div>' +
+            '<div class="pc-meta"><span class="pill ' + (p.difficulty === '쉬움' ? 'green' : p.difficulty === '보통' ? 'gold' : 'red') + '">' + p.difficulty + '</span>' +
+            '<span class="pc-year">' + p.year + '년 ' + p.month + '월</span></div>' +
+            '</button>';
+        }).join('') + '</div>' +
+        (sel ? UI.presetDetail(sel) : '<div class="panel mt14"><div class="empty-note">인물을 골라 그 시대를 살아보시오</div></div>') +
+        '<div class="create-actions"><button class="btn" data-act="back">돌아가기</button>' +
+        (sel ? '<button class="btn primary" data-act="startPreset">' + sel.name + '(으)로 살아간다</button>' : '<button class="btn primary" disabled>인물을 고르시오</button>') +
+        '</div></div>';
+      UI.bindCreate();
+      return;
+    }
+    const origin = D.origins.find(o => o.id === c.origin);
+    const base = { might: 30, intel: 30, politics: 30, charm: 30, command: 30 };
+    const stats = {};
+    for (const k in base) stats[k] = base[k] + (origin.stats[k] || 0) + c.stats[k];
+    const hp = 100 + Math.round((stats.might + stats.command) / 10);
+    const cityOptions = ['luoyang', 'changan', 'ye', 'xuchang', 'xiapi', 'chengdu', 'jianye', 'wuwei'];
+
+    $('#screen-create').innerHTML =
+      '<div class="create-wrap">' +
+      '<div class="create-head"><h2>장수를 만들다</h2><p>난세에 남을 이름 하나. 당신은 누구인가.</p>' + modeBtns + '</div>' +
+      '<div class="create-grid">' +
+      // 왼쪽
+      '<div>' +
+      '<div class="panel mb14">' +
+      '<div class="panel-title">출신</div>' +
+      '<div class="origins" id="origins">' + D.origins.map(o =>
+        '<button class="origin' + (o.id === c.origin ? ' sel' : '') + '" data-origin="' + o.id + '">' +
+        '<b>' + o.name + '</b><span>' + o.desc + '</span></button>').join('') + '</div>' +
+      '<div class="hint mt10">' + esc(origin.quote) + '</div>' +
+      '</div>' +
+      '<div class="panel">' +
+      '<div class="panel-title">능력치 배분</div>' +
+      '<div class="stat-alloc" id="statAlloc">' +
+      ['might', 'intel', 'politics', 'charm', 'command'].map(k =>
+        '<div class="stat-row"><span class="sname">' + E.statLabel[k] + '</span>' +
+        '<div class="sbar"><i style="width:' + pct(stats[k], 100) + '"></i></div>' +
+        '<div class="sval"><button class="sbtn" data-stat="' + k + '" data-dir="-1">−</button><b>' + stats[k] + '</b><button class="sbtn" data-stat="' + k + '" data-dir="1">+</button></div></div>').join('') +
+      '</div>' +
+      '<div class="points-left">남은 점수 <b id="pointsLeft">' + c.points + '</b> / 30</div>' +
+      '<div class="hint">출신 보정이 이미 포함되어 있습니다. 한 능력치는 85를 넘을 수 없습니다.</div>' +
+      '</div>' +
+      '</div>' +
+      // 오른쪽
+      '<div>' +
+      '<div class="panel mb14">' +
+      '<div class="panel-title">이름과 출발</div>' +
+      '<div class="field"><label>이름</label><input type="text" id="pname" maxlength="8" placeholder="예: 이정재" value="' + esc(c.name) + '"></div>' +
+      '<div class="field"><label>성별</label><div class="flex gap6">' +
+      '<button class="btn small ' + (c.gender === 'm' ? 'primary' : '') + '" data-gender="m">남</button>' +
+      '<button class="btn small ' + (c.gender === 'f' ? 'primary' : '') + '" data-gender="f">여</button></div></div>' +
+      '<div class="field"><label>나이</label><div class="flex gap6">' +
+      [18, 22, 26, 30].map(a => '<button class="btn small ' + (c.age === a ? 'primary' : '') + '" data-age="' + a + '">' + a + '세</button>').join('') + '</div></div>' +
+      '<div class="field"><label>시작 도시</label><select id="startCity">' +
+      cityOptions.map(id => '<option value="' + id + '"' + (c.city === id ? ' selected' : '') + '>' + E.cityDef(id).name + ' — ' + E.cityDef(id).region + '</option>').join('') +
+      '</select><div class="hint">도시마다 풍경과 사정이 다릅니다. 낙양은 천자의 도읍, 성도는 풍요의 땅.</div></div>' +
+      '<div class="name-preview"><div class="np-name" id="npName">' + esc(c.name || '이름 없음') + '</div><div class="np-title">' + origin.name + ' · ' + origin.startTitle + '</div></div>' +
+      '<div class="derived mt14">' +
+      '<div><span>체력</span><b>' + hp + '</b></div><div><span>자금</span><b>' + origin.gold + '금</b></div>' +
+      '<div><span>병량</span><b>' + origin.food + '섬</b></div><div><span>명성</span><b>' + origin.fame + '</b></div>' +
+      '<div><span>악명</span><b>' + origin.infamy + '</b></div><div><span>수명</span><b>알 수 없음</b></div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="panel tight"><div class="panel-title">특성</div><div class="flex gap6 wrap">' + origin.traits.map(t => '<span class="tag gold">' + t + '</span>').join('') + '</div>' +
+      '<div class="hint mt6">' + esc(origin.quote) + '</div></div>' +
+      '<div class="create-actions">' +
+      '<button class="btn" data-act="back">돌아가기</button>' +
+      '<button class="btn primary" data-act="start">이 사람으로 살아간다</button>' +
+      '</div>' +
+      '</div>' +
+      '</div></div>';
+    UI.bindCreate();
+  };
+
+  UI.presetDetail = function (p) {
+    const ch = D.chars.find(x => x.id === p.charId);
+    return '<div class="panel mt14 preset-detail">' +
+      '<div class="panel-title">' + p.name + ' · ' + p.year + '년 ' + p.month + '월 · ' + E.cityDef(p.city).name + '</div>' +
+      '<p class="quote">"' + (ch ? ch.quote : '') + '"</p>' +
+      '<p class="small" style="line-height:1.9">' + p.intro + '</p>' +
+      '<div class="derived mt10" style="grid-template-columns:repeat(3,1fr)">' +
+      ['might', 'intel', 'politics', 'charm', 'command'].map(k => '<div><span>' + E.statLabel[k] + '</span><b>' + ch.stats[k] + '</b></div>').join('') +
+      '<div><span>세력</span><b>' + E.factionName(p.faction) + '</b></div>' +
+      '<div><span>병력</span><b>' + (p.troops || 0).toLocaleString() + '</b></div>' +
+      '<div><span>자금</span><b>' + p.gold + '금</b></div>' +
+      '<div><span>명성</span><b>' + p.fame + '</b></div>' +
+      '<div><span>신분</span><b>' + p.title + '</b></div>' +
+      '</div>' +
+      '<div class="hint mt10">역사는 이미 흘렀다. 이제 그 위에 당신의 선택이 더해진다. 사망 연도는 역사와 달라질 수 있다.</div>' +
+      '</div>';
+  };
+
+  UI.bindCreate = function () {
+    const c = UI.create;
+    $$('#screen-create [data-mode]').forEach(b => b.addEventListener('click', function () {
+      UI.sfx('click'); UI.create.mode = b.dataset.mode; UI.renderCreate();
+    }));
+    $$('#screen-create [data-preset]').forEach(b => b.addEventListener('click', function () {
+      UI.sfx('click'); UI.create.presetId = b.dataset.preset; UI.renderCreate();
+    }));
+    $$('#origins .origin').forEach(b => b.addEventListener('click', function () {
+      UI.sfx('click');
+      c.origin = b.dataset.origin;
+      c.stats = { might: 0, intel: 0, politics: 0, charm: 0, command: 0 };
+      c.points = 30;
+      UI.renderCreate();
+    }));
+    $$('#statAlloc .sbtn').forEach(b => b.addEventListener('click', function () {
+      const k = b.dataset.stat, dir = parseInt(b.dataset.dir, 10);
+      const origin = D.origins.find(o => o.id === c.origin);
+      const cur = 30 + (origin.stats[k] || 0) + c.stats[k];
+      if (dir > 0 && (c.points <= 0 || cur >= 85)) return;
+      if (dir < 0 && c.stats[k] <= 0) return;
+      UI.sfx('click');
+      c.stats[k] += dir;
+      c.points -= dir;
+      UI.renderCreate();
+    }));
+    $$('#screen-create [data-gender]').forEach(b => b.addEventListener('click', function () { c.gender = b.dataset.gender; UI.sfx('click'); UI.renderCreate(); }));
+    $$('#screen-create [data-age]').forEach(b => b.addEventListener('click', function () { c.age = parseInt(b.dataset.age, 10); UI.sfx('click'); UI.renderCreate(); }));
+    const nameInput = $('#pname');
+    if (nameInput) {
+      nameInput.addEventListener('input', function () {
+        c.name = nameInput.value.trim();
+        const np = $('#npName');
+        if (np) np.textContent = c.name || '이름 없음';
+      });
+    }
+    const sc = $('#startCity');
+    if (sc) sc.addEventListener('change', function () { c.city = sc.value; });
+    $$('#screen-create [data-act]').forEach(b => b.addEventListener('click', function () {
+      if (b.dataset.act === 'back') { UI.sfx('click'); UI.renderTitle(); return; }
+      if (b.dataset.act === 'startPreset') {
+        if (!c.presetId) return;
+        UI.sfx('gong');
+        E.newGame({ preset: c.presetId });
+        UI.show('city'); UI.place = 'office'; UI.renderAll();
+        setTimeout(function () { UI.processPending(); }, 300);
+        return;
+      }
+      if (b.dataset.act === 'start') {
+        if (!c.name) { UI.toast('이름을 지어주세요', 'bad'); if (nameInput) nameInput.focus(); return; }
+        if (c.name.length > 8) { UI.toast('이름은 8자 이내', 'bad'); return; }
+        UI.sfx('gong');
+        E.newGame({ name: c.name, gender: c.gender, age: c.age, originId: c.origin, stats: c.stats, city: c.city });
+        UI.show('city');
+        UI.place = 'office';
+        UI.renderAll();
+        setTimeout(function () { UI.processPending(); }, 250);
+      }
+    }));
+  };
+
+  /* ---------------- 도시 화면 ---------------- */
+  UI.renderCity = function () {
+    const s = E.state, p = s.player;
+    const city = E.city(p.cityId);
+    const cd = E.cityDef(p.cityId);
+    const place = D.places.find(x => x.id === UI.place) || D.places[0];
+    const npcs = E.npcAt(p.cityId);
+    const ownerF = D.factions[city.owner];
+    const news = s.world.news.slice(0, 3);
+
+    $('#screen-city').innerHTML =
+      '<div class="city-wrap">' +
+      '<aside class="places">' + D.places.map(pl =>
+        '<button class="place' + (pl.id === UI.place ? ' sel' : '') + '" data-place="' + pl.id + '">' +
+        '<span class="picon">' + pl.icon + '</span><span class="ptxt"><b>' + pl.name + '</b><span>' + pl.sub + '</span></span></button>').join('') + '</aside>' +
+      '<section class="scene"><span class="scene-mark">' + cd.hanja + '</span>' +
+      '<div class="scene-head"><div><h2>' + cd.name + ' · ' + place.name + '</h2><div class="sub">' + place.sub + ' · ' + E.eraString(s) + '</div></div>' +
+      '<div class="flex gap6"><button class="btn small" data-act="advance">한 달 보내기 ▸</button></div></div>' +
+      '<div class="scene-body">' + UI.placeContent(place.id, cd, city, npcs) + '</div>' +
+      '</section>' +
+      '<aside class="city-side">' +
+      UI.adviceCard() +
+      '<div class="city-card"><h3>도시 <span class="owner" style="color:' + (ownerF ? ownerF.color : '#999') + '">' + E.factionName(city.owner) + '</span></h3>' +
+      '<div class="kv"><span>병력</span><b>' + city.troops.toLocaleString() + '</b></div>' +
+      '<div class="kv"><span>성벽</span><b>' + city.walls + '</b></div>' +
+      '<div class="kv"><span>민심</span><b>' + city.order + '</b></div>' +
+      '<div class="kv"><span>발전</span><b>' + city.dev + '</b></div>' +
+      '<div class="kv small"><span>특산</span><b>' + cd.specialty + '</b></div>' +
+      '<div class="divider"></div>' +
+      '<div class="kv small"><span>쌀 1섬</span><b>' + E.foodPrice(p.cityId) + '금</b></div>' +
+      '</div>' +
+      '<div class="city-card"><h3>이곳의 인물 <span class="owner">' + npcs.length + '명</span></h3><div class="npc-list">' +
+      (npcs.length ? npcs.slice(0, 8).map(c => {
+        const aff = E.affection(c.id);
+        const isSpouse = p.spouseId === c.id;
+        return '<button class="npc" data-npc="' + c.id + '"><span class="nava">' + esc(c.name.slice(0, 1)) + '</span><span class="ninfo"><span class="nname">' + c.name + (isSpouse ? ' ♡' : '') + '</span><span class="nrole">' + (c.title || '') + ' · ' + E.factionName(s.world.chars[c.id].faction) + '</span></span><span class="aff">' + (aff > 0 ? '+' + aff : aff) + '</span></button>';
+      }).join('') : '<div class="empty-note">아는 얼굴이 없다</div>') +
+      '</div></div>' +
+      '<div class="city-card"><h3>세상의 소식</h3>' +
+      (news.length ? news.map(n => '<div class="kv small" style="display:block;line-height:1.6;padding:4px 0;border-bottom:1px dashed rgba(216,178,94,.08)"><span class="dim">' + n.y + '.' + n.m + '</span> ' + esc(n.t) + '</div>').join('') : '<div class="empty-note">조용하다</div>') +
+      '</div>' +
+      '</aside></div>';
+    UI.bindCity();
+  };
+
+  UI.adviceCard = function () {
+    const s = E.state, p = s.player, city = E.city(p.cityId);
+    const tips = [];
+    if (s.ap <= 0) tips.push('이번 달 행동을 다 썼다. <b class="gold">한 달 보내기</b>로 다음 달을 맞아라.');
+    if (!p.factionId) tips.push('아직 세력이 없다. <b>관아 → 세력에 몸을 담는다</b>로 군관이 되면 병력을 얻는다.');
+    if (p.factionId && p.path === 'officer') {
+      const next = D.ranks[p.rankLevel + 1];
+      if (next) {
+        const dm = Math.max(0, next.merit - p.merit), df = Math.max(0, next.fame - p.fame);
+        tips.push(dm || df ? '승진까지 공적 ' + dm + ' · 명성 ' + df + ' 남았다.' : '<b class="gold">승진을 청할 수 있다.</b>');
+      }
+      if (A.canGovern()) tips.push('<b class="gold">태수를 청할 수 있다.</b> 성 하나를 다스리면 세금과 군량이 들어온다.');
+    }
+    if (p.troops > 0 && p.food < Math.ceil(p.troops / 100) * 3) tips.push('군량이 ' + Math.round(p.food) + '섬뿐이다. 병력 ' + p.troops + '명은 매달 ' + Math.ceil(p.troops / 100) + '섬을 먹는다.');
+    if (p.gold < 100) tips.push('자금이 바닥나고 있다. 임무·의뢰·교역으로 돈을 만들어라.');
+    if (p.hp < 45) tips.push('몸이 상했다. <b>저택 → 푹 쉰다</b>로 체력을 회복해라.');
+    if (!p.spouseId) {
+      const crush = D.chars.find(c => c.romance && E.state.world.chars[c.id].alive && E.affection(c.id) >= 40);
+      if (crush) tips.push(crush.name + '에게 청혼할 수 있다. <b>저택 → 청혼한다</b>.');
+      else tips.push('인연을 쌓아라. 주점의 술자리와 선물로 호감도를 올릴 수 있다.');
+    }
+    if (city.order < 35) tips.push('이 성의 민심이 나쁘다. 반란과 배신이 일어나기 쉽다.');
+    if (!tips.length) tips.push('준비는 되었다. 무엇을 할지 결정하라.');
+    return '<div class="city-card advice"><h3>조언 <span class="owner">' + (p.name) + '</span></h3>' +
+      tips.slice(0, 3).map(t => '<div class="tip">' + t + '</div>').join('') + '</div>';
+  };
+
+  UI.placeContent = function (placeId, cd, city, npcs) {
+    const s = E.state, p = s.player;
+    const head = {
+      office: '<p class="narr">' + cd.desc + '</p><p class="narr dim">관아의 마루는 낡았지만 아직 위엄이 남아 있다. 서기가 붓을 들고 나를 본다.</p>',
+      tavern: '<p class="narr">술과 기름 냄새, 웃음소리와 욕설이 뒤섞인다. 세상의 절반은 이곳에서 결정되고, 나머지 절반은 이곳에서 잊힌다.</p>',
+      drill: '<p class="narr">모래바닥에 땀이 배어 있다. 창을 든 병사들의 그림자가 길게 늘어진다.</p>',
+      market: '<p class="narr">좌판이 끝없이 이어진다. 곡식, 비단, 말, 그리고 사람의 목숨까지 값이 매겨진다.</p>',
+      home: '<p class="narr">문을 닫으면 세상이 조금 멀어진다. 등불 하나, 밥 한 그릇. 이것이 집이다.</p>',
+      gate: '<p class="narr">성문은 두껍고 못은 녹슬었다. 이 문을 나서면 다른 세상이 있다.</p>'
+    }[placeId] || '';
+    let body = '<div class="scene-actions">';
+
+    const act = (id, name, desc, cost, extra, risk) =>
+      '<button class="action" data-a="' + id + '"' + (extra ? ' ' + extra : '') + '><span class="atxt"><b>' + name + '</b><span>' + desc + '</span></span><span class="acost' + (risk ? ' risk' : '') + '">' + cost + '</span></button>';
+
+    if (placeId === 'office') {
+      if (!p.factionId) body += act('join', '세력에 몸을 담는다', '군관으로 입문해 병력을 받는다', '행동 1');
+      body += act('mission', '임무를 수행한다', '세력의 명을 받아 공적을 쌓는다', '행동 1');
+      body += act('promote', '승진을 청한다', '공적과 명성으로 관직을 올린다', '행동 1');
+      if (A.canGovern()) body += act('request_govern', '태수를 청한다', '성 하나를 맡아 다스린다', '행동 1');
+      body += act('recruit', '인재를 등용한다', '이 도시에 있는 인물을 내 편으로', '행동 1');
+      if (p.path === 'governor' || p.path === 'lord') body += act('govern', '도시를 다스린다', '세금·군량·성벽·민심 정책', '행동 1');
+      if (p.factionId && p.path !== 'lord') body += act('rebel', '모반을 준비한다', '성과 병력을 쥐고 군주가 된다 (위험)', '행동 1 · 위험', '', 'risk');
+      if (p.path === 'officer' || p.path === 'governor' || p.path === 'lord') body += act('diplomacy', '사신을 보낸다', '동맹 · 정전 · 이간 · 첩보', '행동 1');
+      body += act('scout', '도시 사정을 살핀다', '병력·민심·주변 정세', '무료');
+    } else if (placeId === 'tavern') {
+      body += act('rumors', '정보를 수집한다', '주변 정세와 인물의 소재 (금 10)', '행동 1 · 10금');
+      body += act('drink', '술자리를 갖는다', '이곳의 인물과 친해진다 (금 30)', '행동 1 · 30금');
+      body += act('quest', '의뢰를 받는다', '토벌 · 호송 · 밀정', '행동 1');
+      body += act('hire', '용병을 고용한다', '금으로 병력을 즉시 확보', '행동 1 · 금');
+      if (p.path !== 'merchant') body += act('path_merchant', '상단을 연다', '상인의 길 — 교역과 정치 (400금)', '행동 1 · 400금');
+      if (p.path !== 'knight') body += act('path_knight', '협객의 길을 걷는다', '이름과 의리로 사는 길', '행동 1');
+      if (p.path !== 'bandit' && p.troops >= 100) body += act('path_bandit', '산채를 세운다', '도적의 길 — 약탈과 악명', '행동 1 · 위험', '', 'risk');
+      if (p.path === 'bandit') body += act('raid', '길을 털어 군량을 얻는다', '상단을 습격한다 (악명 상승)', '행동 1 · 위험', '', 'risk');
+      body += act('intel', '소문을 듣는다', '세상 돌아가는 이야기', '무료');
+    } else if (placeId === 'drill') {
+      body += act('train_might', '무예를 수련한다', '무력 상승 (체력 소모)', '행동 1');
+      body += act('train_command', '통솔을 익힌다', '통솔 상승 (체력 소모)', '행동 1');
+      body += act('train_intel', '병서를 읽는다', '지력 상승 (체력 소모)', '행동 1');
+      body += act('drill', '부대를 훈련한다', '사기 상승 (병량 5)', '행동 1');
+      body += act('duel_practice', '일기토를 연습한다', '교관과 겨룬다', '행동 1');
+      body += act('recruit_troops', '병사를 모집한다', '명성만큼 병력을 늘린다', '행동 1 · 금');
+      body += act('tournament', '무예 시합에 나간다', '명성과 상금 (참가비 50)', '행동 1 · 50금');
+    } else if (placeId === 'market') {
+      body += act('buy_food', '군량을 산다', '쌀 1섬 ' + E.foodPrice(p.cityId) + '금', '금');
+      body += act('sell_food', '군량을 판다', '곡식을 팔아 금으로', '무료');
+      body += act('buy_horse', '군마를 들인다', '기병 전력 강화 · ' + E.horsePrice(p.cityId) + '금', '금');
+      body += act('buy_bow', '궁병을 양성한다', '궁병 전력 강화 · 80금', '80금');
+      body += act('buy_item', '병기를 산다', '무기 · 갑주 · 서적 · 명마', '금');
+      body += act('trade', '특산품을 교역한다', cd.specialty + '을(를) 싸게 사서 비싸게 판다', '금');
+      body += act('prices', '시세를 살핀다', '각지의 물가', '무료');
+    } else if (placeId === 'home') {
+      body += act('rest', '푹 쉰다', '체력 회복 · 부상 회복', '행동 1');
+      body += act('family', '가족과 시간을 보낸다', '체력·사기 회복', '행동 1');
+      if (p.children.length) body += act('educate', '자녀를 가르친다', '자녀의 능력치를 키운다', '행동 1 · 30금');
+      if (!p.spouseId) body += act('propose', '청혼한다', '호감도 40 이상 · 200금', '행동 1 · 200금');
+      if (A.swornCandidates().length) body += act('swear', '의형제를 맺는다', '호감 60 이상의 사내와 의를 맺는다', '행동 1 · 50금');
+      body += act('household', '집안을 살핀다', '가족과 인연의 기록', '무료');
+    } else if (placeId === 'gate') {
+      body += act('attack', '출진한다', '인접한 적 도시를 공격', '행동 1 · 위험', '', 'risk');
+      body += act('travel', '다른 도시로 간다', '인접 도시로 이동', '행동 1 · 금');
+      body += act('assassinate', '자객을 보낸다', '이 도시의 인물을 암살 (위험)', '행동 1 · 위험', '', 'risk');
+      if (p.factionId) body += act('desert', '세력을 떠난다', '관직을 버리고 유랑한다', '무료');
+      body += act('ap', '이번 달 남은 행동을 확인한다', '행동력 ' + s.ap + '/' + (p.apMax || 3), '무료');
+    }
+    body += '</div>';
+    const flavors = D.placeFlavor[placeId] || [];
+    const idx = Math.abs((s.year * 12 + s.month + placeId.length + p.cityId.length) % Math.max(1, flavors.length));
+    const flavor = flavors.length ? flavors[idx] : '';
+    return '<div class="scene-body-inner">' + head + body +
+      '<div class="scene-flavor">' + (flavor ? '— ' + esc(flavor) + ' —' : '') + '</div>' +
+      '<div class="scene-hint">행동력 ' + s.ap + '/' + (p.apMax || 3) + ' · 남은 행동이 없으면 <b>한 달 보내기</b></div>' +
+      '</div>';
+  };
+
+  UI.bindCity = function () {
+    $$('#screen-city [data-place]').forEach(b => b.addEventListener('click', function () {
+      UI.sfx('click'); UI.place = b.dataset.place; UI.renderCity();
+    }));
+    $$('#screen-city [data-npc]').forEach(b => b.addEventListener('click', function () {
+      UI.sfx('open'); UI.showCharDetail(b.dataset.npc);
+    }));
+    $$('#screen-city [data-act="advance"]').forEach(b => b.addEventListener('click', function () { UI.advance(); }));
+    $$('#screen-city [data-a]').forEach(b => b.addEventListener('click', function () {
+      UI.sfx('click'); UI.handleAction(b.dataset.a);
+    }));
+  };
+
+  UI.advance = function () {
+    const s = E.state;
+    if (!s || s.mode !== 'play') return;
+    if (s.ap > 0) {
+      UI.modal({
+        title: '한 달을 보낸다', eyebrow: E.eraString(s),
+        html: '<p>아직 이번 달에 할 수 있는 일이 <b class="gold">' + s.ap + '번</b> 남아 있다. 그래도 달을 넘기겠는가?</p><p class="dim small">남은 행동은 사라진다. 병량과 봉급은 달이 바뀔 때 정산된다.</p>',
+        actions: [
+          { label: '돌아간다', run: function () { UI.closeModal(); } },
+          { label: '달을 넘긴다', cls: 'primary', run: function () { UI.closeModal(); UI.doAdvance(); } }
+        ]
+      });
+      return;
+    }
+    UI.doAdvance();
+  };
+
+  UI.doAdvance = function () {
+    const s = E.state;
+    if (!s) return;
+    if (s.player.food < 5 && s.player.troops > 0) UI.toast('군량이 부족합니다', 'bad');
+    E.advanceMonth();
+    E.autosave();
+    UI.renderAll();
+    setTimeout(function () { UI.processPending(); }, 120);
+  };
+
+  /* ---------------- 행동 처리 ---------------- */
+  UI.handleAction = function (id) {
+    const s = E.state, p = s.player;
+    const r = function (res) { if (res) UI.result(res); };
+
+    switch (id) {
+      case 'join': return UI.joinModal();
+      case 'request_govern': return UI.governRequestModal();
+      case 'mission': return r(A.mission());
+      case 'promote': return r(A.promote());
+      case 'recruit': return UI.recruitModal();
+      case 'govern': return UI.governModal();
+      case 'rebel': return UI.rebelModal();
+      case 'diplomacy': return UI.diplomacyModal();
+      case 'scout': return r(A.scout());
+      case 'rumors': return r(A.rumors());
+      case 'drink': return UI.drinkModal();
+      case 'quest': return UI.questModal();
+      case 'hire': return UI.hireModal();
+      case 'path_merchant': return r(A.setPath('merchant'));
+      case 'path_knight': return r(A.setPath('knight'));
+      case 'path_bandit': return r(A.setPath('bandit'));
+      case 'raid': return r(A.raid());
+      case 'intel': return UI.intelModal();
+      case 'train_might': return r(A.train('might'));
+      case 'train_command': return r(A.train('command'));
+      case 'train_intel': return r(A.train('intel'));
+      case 'drill': return r(A.drillTroops());
+      case 'duel_practice': { const res = A.practiceDuel(); if (res && res.type === 'duel') return UI.startDuelScreen(); break; }
+      case 'recruit_troops': return UI.recruitTroopsModal();
+      case 'tournament': return r(A.tournament());
+      case 'buy_food': return UI.foodModal('buy');
+      case 'sell_food': return UI.foodModal('sell');
+      case 'buy_horse': return r(A.buyHorse());
+      case 'buy_bow': return r(A.buyBow());
+      case 'buy_item': return UI.itemModal();
+      case 'trade': return UI.tradeModal();
+      case 'prices': return UI.priceModal();
+      case 'rest': return r(A.rest());
+      case 'family': return r(A.familyTime());
+      case 'educate': return UI.educateModal();
+      case 'propose': return UI.proposeModal();
+      case 'swear': return UI.swearModal();
+      case 'household': return UI.householdModal();
+      case 'attack': return UI.attackModal();
+      case 'travel': return UI.travelModal();
+      case 'assassinate': return UI.assassinModal();
+      case 'desert': return UI.desertModal();
+      case 'ap': return UI.result({ type: 'text', title: '행동력', html: '<p>이번 달 남은 행동은 <b class="gold">' + s.ap + '번</b>이다.</p><p class="dim">행동력이 0이 되면 <b>한 달 보내기</b>로 다음 달을 맞는다. 매달 3번의 기회뿐이다.</p>' });
+      default: return;
+    }
+  };
+
+  /* ---------------- 행동 모달들 ---------------- */
+  UI.joinModal = function () {
+    const list = A.joinList();
+    if (!list.length) return UI.result({ type: 'text', title: '지원', html: '<p>이 근처에 나를 받아줄 세력이 없다. 다른 도시로 가보자.</p>' });
+    UI.modal({
+      title: '어느 군문을 두드릴까', eyebrow: '관아 · 투군',
+      html: '<p>난세에 홀로 서기란 어렵다. 누군가의 칼 아래에서 시작하는 것도 방법이다.</p><p class="dim small">입문 시 병력과 군량을 받는다. 명성 8 이상 필요.</p>',
+      choices: list.map(f => ({
+        label: E.factionName(f),
+        hint: '세력 ' + E.power(f) + ' · 도시 ' + E.factionCities(f).length + ' · ' + (D.factions[f].desc || ''),
+        run: function () { UI.closeModal(); UI.result(A.join(f)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.governRequestModal = function () {
+    const list = A.governCandidates();
+    UI.modal({
+      title: '태수를 청한다', eyebrow: '관아 · 출세',
+      html: '<p>성 하나를 맡는다는 것은, 그 성의 사람과 곡식을 맡는다는 것이다.</p><p class="dim small">성공 시 신분이 태수가 되고 매달 세금·군량을 얻는다.</p>',
+      choices: list.map(cid => ({
+        label: E.cityDef(cid).name + ' 태수', hint: '병력 ' + E.city(cid).troops.toLocaleString() + ' · 민심 ' + E.city(cid).order + ' · 성벽 ' + E.city(cid).walls,
+        run: function () { UI.closeModal(); UI.result(A.requestGovern(cid)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.recruitModal = function () {
+    const list = A.recruitList();
+    if (!list.length) return UI.result({ type: 'text', title: '등용', html: '<p>이 도시에는 등용할 만한 인물이 없다.</p>' });
+    UI.modal({
+      title: '인재 등용', eyebrow: '관아',
+      html: '<p>누구를 내 편으로 만들겠는가. 재주와 충성은 다르다.</p>',
+      choices: list.map(c => ({
+        label: c.name + ' — ' + (c.title || '무명'),
+        hint: '무력 ' + c.stats.might + ' · 지력 ' + c.stats.intel + ' · 통솔 ' + c.stats.command + ' · 소속 ' + E.factionName(E.state.world.chars[c.id].faction) + ' · 호감 ' + E.affection(c.id),
+        run: function () { UI.closeModal(); UI.result(A.recruit(c.id)); }
+      })),
+      actions: [{ label: '그만둔다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.governModal = function () {
+    const policies = A.governPolicies() || [];
+    UI.modal({
+      title: '도시 통치', eyebrow: E.cityDef(E.state.player.cityId).name + ' · 태수',
+      html: '<p>한 달에 한 가지 정책을 펼 수 있다. 무엇을 남길 것인가.</p>',
+      choices: policies.map(p => ({
+        label: p.name, hint: p.desc,
+        run: function () { UI.closeModal(); UI.result(A.policy(p.id)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.rebelModal = function () {
+    const s = E.state, p = s.player;
+    const odds = A.rebelOdds();
+    UI.modal({
+      title: '모반', eyebrow: '하극상',
+      html: '<p>지금 이 성의 병사들이 내 명을 듣는다. 깃발을 바꾸면, 나는 이 성의 주인이 된다.</p>' +
+        '<div class="warnbox">성공 확률 <b>' + odds + '%</b> · 실패 시 체력 큰 손상, 병력 30% 이탈, 악명 상승. 최악의 경우 죽음.</div>' +
+        '<p class="dim small">명성 ' + Math.round(p.fame) + ' · 병력 ' + p.troops + ' · 성 병력 ' + E.city(p.cityId).troops.toLocaleString() + ' · 민심 ' + E.city(p.cityId).order + '</p>',
+      actions: [
+        { label: '그만둔다', run: function () { UI.closeModal(); } },
+        { label: '거병한다 (성공 ' + odds + '%)', cls: 'danger', run: function () { UI.closeModal(); UI.result(A.rebel()); } }
+      ]
+    });
+  };
+
+  UI.diplomacyModal = function () {
+    const targets = A.diplomacyTargets();
+    if (!targets.length) return UI.result({ type: 'text', title: '외교', html: '<p>교류할 세력이 없다.</p>' });
+    UI.modal({
+      title: '사신 파견', eyebrow: '외교',
+      html: '<p>어느 세력에, 무엇을 제안하겠는가. 사신의 말 한마디가 천리를 바꾼다.</p>',
+      choices: targets.map(f => ({
+        label: E.factionName(f) + ' (관계 ' + E.state.world.factions[f].relation + ')',
+        hint: '세력 ' + E.state.world.factions[f].power + ' · 도시 ' + E.factionCities(f).length,
+        run: function () {
+          UI.closeModal();
+          UI.modal({
+            title: E.factionName(f) + '에 사신을 보낸다', eyebrow: '외교',
+            choices: [
+              { label: '선물을 보낸다', hint: '금 200 · 관계 상승', run: function () { UI.closeModal(); UI.result(A.diplomacy(f, 'gift')); } },
+              { label: '동맹을 제안한다', hint: '관계 20 이상 필요', run: function () { UI.closeModal(); UI.result(A.diplomacy(f, 'ally')); } },
+              { label: '정전을 청한다', hint: '전쟁을 멈춘다', run: function () { UI.closeModal(); UI.result(A.diplomacy(f, 'truce')); } },
+              { label: '이간질한다', hint: '금 150 · 적 세력 약화', run: function () { UI.closeModal(); UI.result(A.diplomacy(f, 'sow')); } },
+              { label: '첩자를 보낸다', hint: '적의 사정을 살핀다', run: function () { UI.closeModal(); UI.result(A.diplomacy(f, 'spy')); } }
+            ],
+            actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+          });
+        }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.drinkModal = function () {
+    const npcs = E.npcAt(E.state.player.cityId).filter(c => c.id !== 'player');
+    if (!npcs.length) return UI.result({ type: 'text', title: '술자리', html: '<p>함께 앉을 사람이 없다. 혼자 마셔야 하나.</p>' });
+    UI.modal({
+      title: '누구와 술을 나눌까', eyebrow: '주점 · 30금',
+      choices: npcs.slice(0, 8).map(c => ({
+        label: c.name, hint: '호감 ' + E.affection(c.id) + ' · ' + (c.title || '') + ' · ' + E.factionName(E.state.world.chars[c.id].faction),
+        run: function () { UI.closeModal(); UI.result(A.drink(c.id)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.questModal = function () {
+    const qs = A.quests();
+    UI.modal({
+      title: '의뢰', eyebrow: '주점',
+      html: '<p>술잔 밑에 접힌 종이들이 있다. 세상은 늘 누군가의 부탁으로 돌아간다.</p>',
+      choices: qs.map(q => ({ label: q.name, hint: q.desc, run: function () { UI.closeModal(); const r = q.run(); if (r && r.type === 'battle') UI.startBattleScreen(); else UI.result(r); } })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.hireModal = function () {
+    const s = E.state, p = s.player;
+    UI.modal({
+      title: '용병 고용', eyebrow: '주점',
+      html: '<p>금 5당 1명. 사내들은 값만 맞으면 창을 든다.</p><p class="dim small">현재 병력 ' + p.troops + ' · 금 ' + p.gold + '</p>',
+      choices: [50, 100, 300, 500].map(n => ({
+        label: n + '명 고용', hint: '금 ' + (n * 5), run: function () { UI.closeModal(); UI.result(A.hireMercenaries(n)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.intelModal = function () {
+    const s = E.state;
+    const news = s.world.news.slice(0, 5);
+    UI.modal({
+      title: '세상의 소문', eyebrow: '주점',
+      html: news.length ? news.map(n => '<p><span class="dim small">' + n.y + '년 ' + n.m + '월</span><br>' + esc(n.t) + '</p>').join('') : '<p>아직 세상이 조용하다.</p>',
+      actions: [{ label: '닫는다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.recruitTroopsModal = function () {
+    const s = E.state, p = s.player;
+    const maxByFame = 100 + p.fame * 25 + E.city(p.cityId).dev * 40;
+    UI.modal({
+      title: '병사 모집', eyebrow: '훈련장',
+      html: '<p>광장에 사내들이 모였다. 이름과 밥이 있으면 창을 든다.</p>' +
+        '<p class="dim small">현재 ' + p.troops + '명 · 상한 약 ' + maxByFame.toLocaleString() + '명 (명성 기준) · 금 ' + p.gold + '</p>',
+      choices: [100, 300, 500, 1000].map(n => ({
+        label: n + '명', hint: '금 ' + (n * 5), run: function () { UI.closeModal(); UI.result(A.recruitTroops(n)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.foodModal = function (mode) {
+    const price = E.foodPrice(E.state.player.cityId);
+    UI.modal({
+      title: mode === 'buy' ? '군량 매입' : '군량 매각', eyebrow: '시장 · 1섬 ' + price + '금',
+      html: '<p>현재 병량 <b class="gold">' + Math.round(E.state.player.food) + '섬</b> · 금 ' + Math.round(E.state.player.gold) + '</p>',
+      choices: [10, 50, 100, 300].map(n => ({
+        label: n + '섬', hint: mode === 'buy' ? '금 ' + Math.round(price * n) : '금 +' + Math.round(price * n * 0.9),
+        run: function () { UI.closeModal(); UI.result(mode === 'buy' ? A.buyFood(n) : A.sellFood(n)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.itemModal = function () {
+    const items = A.marketItems();
+    UI.modal({
+      title: '병기와 보물', eyebrow: '시장',
+      html: '<p>값을 아는 자만이 값을 낼 수 있다.</p><p class="dim small">금 ' + Math.round(E.state.player.gold) + '</p>',
+      choices: items.map(iid => {
+        const it = D.items[iid];
+        return {
+          label: it.name + ' — ' + A.itemPrice(iid) + '금',
+          hint: (it.atk ? '공격 +' + it.atk + ' ' : '') + (it.def ? '방어 +' + it.def + ' ' : '') + (it.intel ? '지력 +' + it.intel + ' ' : '') + (it.charm ? '매력 +' + it.charm + ' ' : '') + (it.command ? '통솔 +' + it.command + ' ' : '') + '· ' + it.desc,
+          run: function () { UI.closeModal(); UI.result(A.buyItem(iid)); }
+        };
+      }),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.tradeModal = function () {
+    const s = E.state, p = s.player;
+    const cd = E.cityDef(p.cityId);
+    const goods = p.goods || {};
+    const own = Object.keys(goods).filter(k => goods[k] > 0);
+    const price = Math.round(A.specialtyPrice(cd) * 0.55);
+    const choices = [{ label: cd.specialty + ' 매입 — ' + price + '금', hint: '다른 도시에서 1.5~2배에 팔 수 있다', run: function () { UI.closeModal(); UI.result(A.buySpecialty()); } }];
+    own.forEach(name => {
+      choices.push({ label: name + ' 매각', hint: '보유 ' + goods[name] + '개', run: function () { UI.closeModal(); UI.result(A.sellSpecialty(name)); } });
+    });
+    UI.modal({
+      title: '교역', eyebrow: '시장 · ' + cd.name,
+      html: '<p>이 도시의 특산품은 <b class="gold">' + cd.specialty + '</b>. 싸게 사서 먼 곳에서 팔면 이익이 남는다.</p><p class="dim small">보유 화물: ' + (own.length ? own.map(k => k + ' ' + goods[k]).join(', ') : '없음') + '</p>',
+      choices: choices,
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.priceModal = function () {
+    const rows = D.cities.slice(0, 10).map(c => {
+      const m = E.market(c.id);
+      return '<div class="kv small"><span>' + c.name + '</span><b>쌀 ' + E.foodPrice(c.id) + ' · 마 ' + E.horsePrice(c.id) + ' · 비단 ' + E.silkPrice(c.id) + '</b></div>';
+    }).join('');
+    UI.result({ type: 'text', title: '시세', html: '<p>도시마다 값이 다르다. 흉년에는 쌀이, 전쟁에는 말이 오른다.</p><div class="infobox">' + rows + '</div>' });
+  };
+
+  UI.educateModal = function () {
+    const kids = E.state.player.children;
+    if (!kids.length) return UI.result({ type: 'text', title: '교육', html: '<p>가르칠 아이가 없다.</p>' });
+    UI.modal({
+      title: '자녀 교육', eyebrow: '저택 · 30금',
+      choices: kids.map(k => ({
+        label: k.name + ' (' + (E.state.year - k.birthYear) + '세)',
+        hint: '무력 ' + k.stats.might + ' · 지력 ' + k.stats.intel + ' · 정치 ' + k.stats.politics + ' · 매력 ' + k.stats.charm + ' · 통솔 ' + k.stats.command + ' · 교육 ' + (k.edu || 0),
+        run: function () {
+          UI.closeModal();
+          UI.modal({
+            title: k.name + '에게 무엇을 가르칠까', eyebrow: '교육',
+            choices: [
+              { label: '무예를 가르친다', hint: '무력 상승', run: function () { UI.closeModal(); UI.result(A.educateChild(k.id, 'might')); } },
+              { label: '글과 병서를 가르친다', hint: '지력 상승', run: function () { UI.closeModal(); UI.result(A.educateChild(k.id, 'intel')); } },
+              { label: '정치를 가르친다', hint: '정치 상승', run: function () { UI.closeModal(); UI.result(A.educateChild(k.id, 'politics')); } },
+              { label: '예와 말투를 가르친다', hint: '매력 상승', run: function () { UI.closeModal(); UI.result(A.educateChild(k.id, 'charm')); } }
+            ]
+          });
+        }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.swearModal = function () {
+    const cands = A.swornCandidates();
+    if (!cands.length) return UI.result({ type: 'text', title: '의형제', html: '<p>아직 의를 나눌 만한 사람이 없다. 호감 60 이상의 사내가 필요하다.</p>' });
+    UI.modal({
+      title: '의형제를 맺는다', eyebrow: '저택 · 도원의 맹세',
+      html: '<p>피를 섞지는 않아도, 목숨을 나눌 수 있는 사이. 복숭아나무 아래에서 술잔을 나눈다.</p>',
+      choices: cands.map(c => ({
+        label: c.name + E.josa(c.name, 'wa') + ' 의를 맺는다',
+        hint: '호감 ' + E.affection(c.id) + ' · ' + (c.title || '') + ' · 50금',
+        run: function () { UI.closeModal(); UI.result(A.swear(c.id)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.proposeModal = function () {
+    const cands = A.marriageCandidates();
+    if (!cands.length) return UI.result({ type: 'text', title: '청혼', html: '<p>마음을 줄 사람이 아직 없다. 먼저 인연을 쌓아야 한다. (호감도 40 이상)</p>' });
+    UI.modal({
+      title: '청혼', eyebrow: '저택 · 200금',
+      html: '<p>한 사람의 일생을 거는 일이다. 정말 이 사람인가.</p>',
+      choices: cands.map(c => ({
+        label: c.name + '에게 청혼한다',
+        hint: '호감 ' + E.affection(c.id) + ' · ' + (c.title || '') + ' · 성공 시 혼인',
+        run: function () { UI.closeModal(); UI.result(A.propose(c.id)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.householdModal = function () {
+    const s = E.state, p = s.player;
+    const spouse = p.spouseId ? D.chars.find(c => c.id === p.spouseId) : null;
+    let html = '<h3 class="gold" style="font-size:1rem;margin-bottom:8px">가문</h3>';
+    html += '<div class="infobox">' + (spouse ? '배우자: <b>' + spouse.name + '</b> · 호감 ' + E.affection(spouse.id) : '아직 혼인하지 않았다.') + '</div>';
+    html += '<h3 class="gold mt14" style="font-size:1rem;margin:14px 0 8px">자녀</h3>';
+    html += p.children.length ? p.children.map(k => '<div class="list-row"><span class="lr-name">' + k.name + ' (' + (s.year - k.birthYear) + '세, ' + (k.gender === 'm' ? '남' : '여') + ')</span><span class="lr-meta">교육 ' + (k.edu || 0) + '</span><span class="lr-val">무' + k.stats.might + ' 지' + k.stats.intel + ' 통' + k.stats.command + '</span></div>').join('') : '<div class="empty-note">아직 아이가 없다</div>';
+    html += '<p class="dim small mt14">자녀가 14세가 되면 후계자가 될 수 있다. 당신이 죽으면 가문은 아이에게 이어진다.</p>';
+    UI.result({ type: 'text', title: '집안', html: html });
+  };
+
+  UI.attackModal = function () {
+    const s = E.state, p = s.player;
+    const targets = E.neighbors(p.cityId).filter(cid => E.ownerOf(cid) !== p.factionId);
+    if (!targets.length) return UI.result({ type: 'text', title: '출진', html: '<p>인접한 적 도시가 없다. 먼저 이동해야 한다.</p>' });
+    UI.modal({
+      title: '출진', eyebrow: '성문',
+      html: '<p>어느 성을 칠 것인가. 병력 ' + p.troops.toLocaleString() + ' · 사기 ' + Math.round(p.morale) + '</p>',
+      choices: targets.map(cid => {
+        const c = E.city(cid);
+        const cd = E.cityDef(cid);
+        return {
+          label: cd.name + ' — ' + E.factionName(c.owner),
+          hint: '병력 ' + c.troops.toLocaleString() + ' · 성벽 ' + c.walls + ' · ' + cd.terrain + (p.troops < c.troops * 0.8 ? ' · <span class="crimson">병력 열세</span>' : ''),
+          run: function () {
+            UI.closeModal();
+            if (p.troops < 50) { UI.toast('병력이 부족합니다', 'bad'); return; }
+            const res = A.attack(cid);
+            if (res && res.type === 'battle') UI.startBattleScreen();
+          }
+        };
+      }),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.travelModal = function () {
+    const s = E.state, p = s.player;
+    const targets = E.neighbors(p.cityId);
+    UI.modal({
+      title: '이동', eyebrow: '성문 · 금 ' + (30 + (E.cityDef(targets[0] || p.cityId).dev + 3) * 3) + '~',
+      html: '<p>이 길을 나서면 다시 돌아오기 어렵다. 어디로 갈까.</p>',
+      choices: targets.map(cid => {
+        const c = E.city(cid), cd = E.cityDef(cid);
+        const cost = 30 + Math.round((cd.dev + 3) * 3);
+        return {
+          label: cd.name + ' — ' + E.factionName(c.owner),
+          hint: cd.region + ' · ' + cd.terrain + ' · 병력 ' + c.troops.toLocaleString() + ' · ' + cost + '금',
+          run: function () { UI.closeModal(); const r = A.travel(cid); UI.renderAll(); UI.result(r); }
+        };
+      }).concat([{ label: '지도에서 고른다', hint: '천하 지도 열기', run: function () { UI.closeModal(); UI.showMap(); } }]),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.assassinModal = function () {
+    const targets = A.assassinateTargets();
+    if (!targets.length) return UI.result({ type: 'text', title: '암살', html: '<p>이 도시에 표적이 될 인물이 없다.</p>' });
+    UI.modal({
+      title: '자객을 보낸다', eyebrow: '성문 · 위험',
+      html: '<p>한 자루의 칼이 천하를 바꾸기도 한다. 그러나 실패하면 모든 것을 잃는다.</p><div class="warnbox">악명이 크게 오르고, 실패 시 몸을 다친다.</div>',
+      choices: targets.slice(0, 6).map(c => ({
+        label: c.name + ' — ' + (c.title || ''),
+        hint: '무력 ' + c.stats.might + ' · 지력 ' + c.stats.intel + ' · 경계심 높음',
+        run: function () { UI.closeModal(); UI.result(A.assassinate(c.id)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.desertModal = function () {
+    UI.modal({
+      title: '세력을 떠난다', eyebrow: '유랑',
+      html: '<p>지금의 관직과 이름을 버리고 다시 재야로 돌아간다. 명성은 줄고 악명은 늘 것이다.</p><p class="dim">정말인가?</p>',
+      actions: [
+        { label: '돌아간다', run: function () { UI.closeModal(); } },
+        { label: '떠난다', cls: 'danger', run: function () { UI.closeModal(); UI.result(A.desert()); } }
+      ]
+    });
+  };
+
+  /* ---------------- 결과 모달 ---------------- */
+  UI.result = function (res) {
+    if (!res) { UI.renderAll(); return; }
+    if (res.type === 'battle') return UI.startBattleScreen();
+    if (res.type === 'duel') return UI.startDuelScreen();
+    UI.modal({
+      title: res.title || '', eyebrow: '기록',
+      html: res.html || '<p>' + esc(res.text) + '</p>',
+      actions: [{ label: '계속', cls: 'primary', run: function () { UI.closeModal(); UI.renderAll(); } }]
+    });
+    UI.renderAll();
+  };
+
+  /* ---------------- 모달 ---------------- */
+  UI.modal = function (opt) {
+    const layer = $('#modal-layer');
+    const box = $('#modal-box');
+    layer.classList.remove('hidden');
+    const choices = (opt.choices || []).map((c, i) => {
+      return '<button class="choice' + (c.risky ? ' risky' : '') + '" data-choice="' + i + '"><b>' + c.label + '</b>' + (c.hint ? '<span>' + c.hint + '</span>' : '') + '</button>';
+    }).join('');
+    const actions = (opt.actions || []).map((a, i) => '<button class="btn ' + (a.cls || '') + '" data-mact="' + i + '">' + a.label + '</button>').join('');
+    box.className = 'modal-box' + (opt.wide ? ' wide' : '') + (opt.narrow ? ' narrow' : '');
+    box.innerHTML =
+      (opt.eyebrow ? '<div class="modal-eyebrow">' + opt.eyebrow + '</div>' : '') +
+      (opt.seal ? '<div class="modal-seal">' + opt.seal + '</div>' : '') +
+      '<h2>' + (opt.title || '') + '</h2>' +
+      '<div class="modal-text">' + (opt.html || '') + '</div>' +
+      (choices ? '<div class="modal-choices">' + choices + '</div>' : '') +
+      (actions ? '<div class="modal-actions">' + actions + '</div>' : '');
+    // 이벤트
+    $$('#modal-box [data-choice]').forEach(b => b.addEventListener('click', function () {
+      const c = opt.choices[parseInt(b.dataset.choice, 10)];
+      if (c && c.run) { UI.sfx('click'); c.run(); }
+    }));
+    $$('#modal-box [data-mact]').forEach(b => b.addEventListener('click', function () {
+      const a = opt.actions[parseInt(b.dataset.mact, 10)];
+      if (a && a.run) { UI.sfx('click'); a.run(); }
+    }));
+    UI.sfx('open');
+  };
+
+  UI.closeModal = function () {
+    $('#modal-layer').classList.add('hidden');
+    UI._eventOpen = false;
+    if (UI._afterModal) { const f = UI._afterModal; UI._afterModal = null; f(); }
+  };
+
+  /* ---------------- 장소 풍경 ---------------- */
+  D.placeFlavor = {
+    office: [
+      '서기가 붓을 적신다. 명부의 이름 하나가 사람 하나의 일생이다.',
+      '벽에 걸린 지도에는 붉은 선이 몇 개 그어져 있다. 최근에 그은 선이다.',
+      '마루 끝에서 늙은 아전이 졸고 있다. 그의 허리에는 40년의 관청 냄새가 밴다.',
+      '누군가 문밖에서 기다린다. 오늘 내릴 결정을 기다리는 사람들이다.'
+    ],
+    tavern: [
+      '술잔 부딪는 소리 사이로, 어제의 전투 이야기가 오간다.',
+      '구석의 악사가 낮게 노래한다. 가사에는 이름 없는 장수의 이야기가 담겨 있다.',
+      '여관 주인이 값을 부른다. 세상이 어지러울수록 술값은 오른다.',
+      '누군가 내 옷자락을 본다. 이 도시에는 눈이 많다.'
+    ],
+    drill: [
+      '병사들의 함성이 성벽을 넘어간다. 새들이 놀라 날아오른다.',
+      '창끝이 햇빛을 받아 일제히 빛난다. 아직은 서툴지만, 발은 맞춰지고 있다.',
+      '모래 위에 땀방울이 떨어진다. 내일의 전장도 이 모래와 같을 것이다.',
+      '교관의 목소리가 쉬었다. 그래도 그는 계속 외친다.'
+    ],
+    market: [
+      '상인들이 손짓으로 값을 흥정한다. 말보다 손이 빠르다.',
+      '곡식 자루 사이에서 아이가 숨바꼭질을 한다. 전쟁도 아이의 놀이를 막지 못한다.',
+      '말 한 필이 값을 기다린다. 눈이 사람처럼 총명하다.',
+      '바구니 속 채소가 시들어간다. 값이 내려가길 기다리는 사람과, 팔지 못해 안타까운 사람.'
+    ],
+    home: [
+      '마당의 감나무에 열매가 달렸다. 올해도 붉다.',
+      '등불이 흔들린다. 바람이 문틈으로 들어온다.',
+      '아내가 바느질을 한다. 내 옷의 찢어진 곳을 꿰매고 있다.',
+      '벽에 걸린 칼이 조용히 빛난다. 오늘은 녹슬지 않았다.'
+    ],
+    gate: [
+      '성문을 지키는 병사가 졸고 있다. 발소리에 놀라 자세를 고친다.',
+      '문밖의 길이 멀리 구불어진다. 저 끝에 무엇이 있을지 아무도 모른다.',
+      '노점의 노파가 국을 끓인다. 나그네에게 한 그릇을 건넨다.',
+      '바람이 성문 틈으로 불어온다. 피 냄새인지, 흙 냄새인지.'
+    ]
+  };
+
+  /* ---------------- 이벤트 처리 ---------------- */
+  UI.processPending = function () {
+    const s = E.state;
+    if (!s) return;
+    if (s.mode === 'dead') { UI.showDeath(); return; }
+    if (s.mode === 'unified') { UI.showVictory(); return; }
+    if (UI._eventOpen) return;
+    if (!s.pending.length) { UI.renderAll(); return; }
+    const id = s.pending.shift();
+    if (id.indexOf('RANDOM:') === 0) {
+      UI.showRandomEvent(id.slice(7));
+    } else if (id.indexOf('DEFEND:') === 0) {
+      UI.showDefend(id.slice(7));
+    } else {
+      UI.showTimelineEvent(id);
+    }
+  };
+
+  UI.showTimelineEvent = function (id) {
+    const ev = E.getEvent(id);
+    if (!ev) { UI.processPending(); return; }
+    UI._eventOpen = true;
+    const choices = E.eventChoices(ev);
+    const html = '<p>' + ev.text + '</p>' + (choices.length ? '' : '<p class="dim small">' + (ev.news || '') + '</p>');
+    if (!choices.length) {
+      const r = E.resolveEvent(ev, null);
+      UI._eventOpen = false;
+      const extra = (r.text && r.text !== ev.news) ? '<div class="infobox">' + r.text + '</div>' : '';
+      UI.modal({
+        title: ev.title, eyebrow: E.eraString(E.state) + ' · 역사', seal: '史',
+        html: '<p>' + ev.text + '</p>' + extra + (ev.news && ev.news !== r.text ? '<p class="dim small">' + ev.news + '</p>' : ''),
+        actions: [{ label: '계속', cls: 'primary', run: function () { UI.closeModal(); UI.processPending(); } }]
+      });
+      return;
+    }
+    UI.modal({
+      title: ev.title, eyebrow: E.eraString(E.state) + ' · 역사의 갈림길', seal: '史',
+      html: html,
+      choices: choices.map((c, i) => ({
+        label: c.label, risky: c.risky,
+        hint: (c.hint || '') + (c.check ? ' · 성공률 ' + E.checkOdds(c.check) + '%' : '') + (c.req && !c.req(E.state) ? ' · 조건 부족' : ''),
+        run: function () {
+          UI.closeModal();
+          const r = E.resolveEvent(ev, i);
+          UI._eventOpen = false;
+          UI.modal({
+            title: c.label, eyebrow: ev.title, seal: '史',
+            html: '<p>' + (r.text || c.text || '') + '</p>' + (r.ok === true ? '<p class="jade small">판정 성공</p>' : r.ok === false ? '<p class="crimson small">판정 실패</p>' : ''),
+            actions: [{ label: '계속', cls: 'primary', run: function () { UI.closeModal(); UI.renderAll(); UI.processPending(); } }]
+          });
+          UI.sfx(r.ok === false ? 'bad' : 'gong');
+          UI.renderAll();
+        }
+      })),
+      actions: []
+    });
+  };
+
+  UI.showRandomEvent = function (id) {
+    const ev = E.getRandomEvent(id);
+    if (!ev) { UI.processPending(); return; }
+    UI._eventOpen = true;
+    const choices = (ev.choices || []).filter(c => !c.req || c.req(E.state));
+    UI.modal({
+      title: ev.title, eyebrow: E.eraString(E.state) + ' · 사건', seal: '事',
+      html: '<p>' + ev.text + '</p>',
+      choices: choices.map(c => ({
+        label: c.label,
+        hint: (c.hint || '') + (c.check ? ' · 성공률 ' + E.checkOdds(c.check) + '%' : ''),
+        risky: false,
+        run: function () {
+          UI.closeModal();
+          let text = c.text || '';
+          let ok = null;
+          if (c.eff) E.applyEffects(c.eff);
+          if (c.check) {
+            ok = E.rollCheck(c.check);
+            const br = ok ? c.success : c.fail;
+            if (br) { if (br.eff) E.applyEffects(br.eff); text = br.text; }
+          }
+          E.log(text, ok === false ? 'bad' : 'good');
+          UI._eventOpen = false;
+          UI.modal({
+            title: ev.title, eyebrow: '사건', seal: '事',
+            html: '<p>' + text + '</p>' + (ok === true ? '<p class="jade small">성공</p>' : ok === false ? '<p class="crimson small">실패</p>' : ''),
+            actions: [{ label: '계속', cls: 'primary', run: function () { UI.closeModal(); UI.renderAll(); UI.processPending(); } }]
+          });
+          UI.sfx(ok === false ? 'bad' : 'coin');
+          UI.renderAll();
+        }
+      })),
+      actions: choices.length ? [] : [{ label: '계속', run: function () { UI._eventOpen = false; UI.closeModal(); UI.processPending(); } }]
+    });
+  };
+
+  UI.showVictory = function () {
+    const s = E.state, p = s.player;
+    const toasts = $('#toast-layer'); if (toasts) toasts.innerHTML = '';
+    UI.show('end');
+    $('#screen-end').innerHTML =
+      '<div class="end-wrap">' +
+      '<div class="end-seal" style="border-color:rgba(216,178,94,.75);color:var(--gold);width:110px;height:110px">天下<br>統一</div>' +
+      '<h1>천하통일</h1>' +
+      '<div class="end-sub">' + s.year + '년 ' + s.month + '월 · ' + esc(p.name) + ' · ' + D.pathNames[p.path] + '</div>' +
+      '<div class="end-stats">' +
+      '<div class="end-stat"><span>도시</span><b>' + E.factionCities(p.factionId).length + ' / ' + D.cities.length + '</b></div>' +
+      '<div class="end-stat"><span>명성</span><b>' + Math.round(p.fame) + '</b></div>' +
+      '<div class="end-stat"><span>전투</span><b>' + p.battlesWon + '승 ' + p.battlesLost + '패</b></div>' +
+      '<div class="end-stat"><span>가문</span><b>' + (p.generation || 1) + '대</b></div>' +
+      '</div>' +
+      '<div class="end-eulogy">' + esc(p.name) + '의 깃발 아래 모든 성문이 열렸다.<br>' +
+      '400년의 한실이 무너진 뒤, 오십 년의 분열이 끝났다. 누군가는 이를 통일이라 부르고, 누군가는 찬탈이라 부를 것이다.<br><br>' +
+      '역사는 늘 이기는 자의 붓으로 써진다. 그러나 오늘만큼은, 붓을 쥔 자가 당신이다.</div>' +
+      '<div class="flex gap10 wrap" style="justify-content:center;margin-top:20px">' +
+      '<button class="btn primary" data-vic="continue">계속 살아간다</button>' +
+      '<button class="btn" data-vic="title">처음으로</button>' +
+      '</div></div>';
+    $$('#screen-end [data-vic]').forEach(b => b.addEventListener('click', function () {
+      if (b.dataset.vic === 'continue') { s.mode = 'play'; UI.show('city'); UI.renderAll(); }
+      else { E.state = null; UI.renderTitle(); }
+    }));
+  };
+
+  UI.showDefend = function (cityId) {
+    const s = E.state;
+    const c = E.city(cityId);
+    UI._eventOpen = true;
+    UI.modal({
+      title: '성벽 아래의 적', eyebrow: E.eraString(s) + ' · 전투', seal: '戰',
+      html: '<p>' + E.factionName(c.attackFaction || c.owner) + '의 군이 ' + E.cityDef(cityId).name + '으로 밀려온다. 성문을 닫고 방어해야 한다.</p><p class="dim small">적 병력 약 ' + (c.attackTroops || Math.round(c.troops * 1.3)).toLocaleString() + ' · 아군 ' + s.player.troops.toLocaleString() + '</p>',
+      actions: [
+        { label: '성을 버리고 도망친다', cls: 'danger', run: function () { UI.closeModal(); E.setOwner(cityId, c.attackFaction); s.player.cityId = E.neighbors(cityId)[0] || cityId; E.log('성을 버리고 달아났다.', 'bad'); UI._eventOpen = false; UI.processPending(); } },
+        { label: '싸운다', cls: 'primary', run: function () { UI.closeModal(); UI._eventOpen = false; const r = A.defend(cityId); if (r && r.type === 'battle') UI.startBattleScreen(); } }
+      ]
+    });
+  };
+
+  /* ---------------- 지도 ---------------- */
+  UI.showMap = function () {
+    UI.show('map');
+    UI.renderMap();
+  };
+
+  UI.renderMap = function () {
+    const s = E.state, p = s.player;
+    const cityHTML = D.cities.map(c => {
+      const st = E.city(c.id);
+      const f = D.factions[st.owner] || D.factions.neutral;
+      const here = p.cityId === c.id;
+      return '<g class="city-node' + (here ? ' here' : '') + '" data-city="' + c.id + '" transform="translate(' + c.x + ',' + c.y + ')">' +
+        '<circle class="hit" r="26"></circle>' +
+        '<circle class="dot" r="' + (3 + st.dev * 0.45) + '" fill="' + f.color + '" stroke="rgba(0,0,0,.6)" stroke-width="1.2"/>' +
+        (here ? '<circle r="16" fill="none" stroke="#d8b25e" stroke-width="1" opacity=".8"><animate attributeName="r" values="10;20;10" dur="3s" repeatCount="indefinite"/></circle>' : '') +
+        '<text x="0" y="' + (-9 - st.dev * 0.4) + '" text-anchor="middle">' + c.name + '</text>' +
+        '<text class="tag" x="0" y="' + (13 + st.dev * 0.3) + '" text-anchor="middle">' + (st.troops / 1000).toFixed(1) + '천</text>' +
+        '</g>';
+    }).join('');
+    const routeHTML = D.routes.map(r => {
+      const a = E.cityDef(r[0]), b = E.cityDef(r[1]);
+      return '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="rgba(216,178,94,.13)" stroke-width="1" stroke-dasharray="3 5"/>';
+    }).join('');
+
+    let sideHTML = '<div class="map-side">';
+    if (UI.mapSel) {
+      const cd = E.cityDef(UI.mapSel), c = E.city(UI.mapSel);
+      const adj = E.adjacent(p.cityId, UI.mapSel);
+      const mine = c.owner === p.factionId;
+      sideHTML = '<div class="map-side"><h3>' + cd.name + '</h3><div class="mowner">' + E.factionName(c.owner) + ' · ' + cd.region + ' · ' + cd.terrain + '</div>' +
+        '<div class="kv small"><span>병력</span><b>' + c.troops.toLocaleString() + '</b></div>' +
+        '<div class="kv small"><span>성벽</span><b>' + c.walls + '</b></div>' +
+        '<div class="kv small"><span>민심</span><b>' + c.order + '</b></div>' +
+        '<p class="dim small" style="line-height:1.6;margin-top:8px">' + cd.desc + '</p>' +
+        '<div class="mact">' +
+        (adj ? '<button class="btn small" data-mact="travel">이동한다 (금 ' + (30 + Math.round((cd.dev + 3) * 3)) + ')</button>' : '<button class="btn small" disabled>길이 닿지 않는다</button>') +
+        (adj && !mine ? '<button class="btn small danger" data-mact="attack">공격한다</button>' : '') +
+        '<button class="btn small ghost" data-mact="close">닫는다</button>' +
+        '</div>';
+    } else {
+      sideHTML += '<h3>천하</h3><div class="mowner">' + E.eraString(s) + '</div>' +
+        '<p class="dim small" style="line-height:1.7;margin-top:10px">도시를 눌러 병력과 사정을 살피시오. 인접한 도시로는 이동하거나 공격할 수 있소.</p>' +
+        '<div class="empty-note">한실 ' + E.factionCities('han').length + '성 · 조오 ' + E.factionCities('wu').length + '성</div>' +
+        '<div class="kv small" style="margin-top:12px"><span>내 위치</span><b>' + E.cityDef(p.cityId).name + '</b></div>' +
+        '<div class="kv small"><span>세력</span><b>' + (p.factionId ? E.factionName(p.factionId) : '재야') + '</b></div>';
+    }
+    sideHTML += '</div>';
+    const legend = ['han', 'cao', 'liu', 'wu', 'yuan', 'dong', 'ma', 'yellow'].map(f => '<span><i style="background:' + D.factions[f].color + '"></i>' + D.factions[f].name + '</span>').join('');
+    $('#screen-map').innerHTML =
+      '<div class="map-wrap">' +
+      '<div class="map-head"><div><h2>천하 지도</h2><div class="sub small dim">' + E.eraString(s) + ' · 도시를 눌러 살펴보라</div></div>' +
+      '<div class="map-legend">' + legend + '</div></div>' +
+      '<div class="map-hint">← 좌우로 밀어 지도를 살펴보세요 →</div>' +
+      '<div class="map-body"><div class="map-canvas" id="mapCanvas">' +
+      '<svg viewBox="234 40 700 534" preserveAspectRatio="xMidYMid meet">' +
+      '<defs><radialGradient id="mapbg" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="#241c14"/><stop offset="1" stop-color="#0e0b08"/></radialGradient></defs>' +
+      '<rect x="234" y="56" width="696" height="478" fill="url(#mapbg)"/>' +
+      // 강
+      '<path d="M300 300 Q380 288 450 292 T560 276 T660 246 T760 262 T832 278" stroke="rgba(111,150,184,.24)" stroke-width="4" fill="none"/>' +
+      '<path d="M380 470 Q470 500 540 514 T650 492 T740 446 T820 432 T888 456" stroke="rgba(111,150,184,.24)" stroke-width="4" fill="none"/>' +
+      '<text x="500" y="270" font-size="11" fill="rgba(111,150,184,.5)">황하</text>' +
+      '<text x="848" y="474" font-size="11" fill="rgba(111,150,184,.5)">장강</text>' +
+      routeHTML + cityHTML +
+      '</svg></div>' + sideHTML + '</div></div>';
+
+    $$('#screen-map [data-city]').forEach(g => {
+      g.addEventListener('click', function () {
+        UI.sfx('click');
+        UI.mapSel = g.dataset.city;
+        UI.renderMap();
+      });
+    });
+    $$('#screen-map [data-mact]').forEach(b => b.addEventListener('click', function () {
+      const act = b.dataset.mact;
+      if (act === 'close') { UI.mapSel = null; UI.renderMap(); return; }
+      if (act === 'travel') { const r = A.travel(UI.mapSel); UI.mapSel = null; UI.show('city'); UI.renderAll(); UI.result(r); }
+      if (act === 'attack') { const r = A.attack(UI.mapSel); if (r && r.type === 'battle') UI.startBattleScreen(); }
+    }));
+    // 모바일: 현재 위치가 보이도록 가로 스크롤
+    const mb = document.querySelector('.map-body');
+    const cv = document.querySelector('.map-canvas');
+    if (mb && cv && mb.scrollWidth > mb.clientWidth + 10) {
+      const cd = E.cityDef(p.cityId);
+      const px = ((cd.x - 234) / 700) * cv.clientWidth;
+      mb.scrollLeft = Math.max(0, px - mb.clientWidth / 2);
+    }
+  };
+
+  /* ---------------- 인물 ---------------- */
+  UI.renderChar = function () {
+    const s = E.state, p = s.player;
+    const tabs = [['overview', '개요'], ['stats', '능력'], ['family', '가문'], ['social', '인연'], ['items', '소지품'], ['chronicle', '기록']];
+    const city = E.cityDef(p.cityId);
+    const spouse = p.spouseId ? D.chars.find(c => c.id === p.spouseId) : null;
+    let body = '';
+    if (UI.tab === 'overview') {
+      body = '<div class="infobox"><b>' + esc(p.originName) + '</b> · ' + D.pathNames[p.path] + (p.factionId ? ' · ' + E.factionName(p.factionId) : '') + '<br>' +
+        '나이 ' + E.age(s) + '세 · ' + city.name + ' 거주 · ' + (p.spouseId ? '배우자 ' + (spouse ? spouse.name : '') : '미혼') + '<br>' +
+        '전투 ' + p.battlesWon + '승 ' + p.battlesLost + '패 · 공적 ' + p.merit + ' · 세대 ' + (p.generation || 1) + '</div>' +
+        '<div class="divider"></div>' +
+        '<div class="kv"><span>체력</span><b>' + Math.round(p.hp) + ' / ' + p.maxHp + '</b></div>' +
+        '<div class="kv"><span>사기</span><b>' + Math.round(p.morale) + '</b></div>' +
+        '<div class="kv"><span>명성 / 악명</span><b>' + Math.round(p.fame) + ' / ' + Math.round(p.infamy) + '</b></div>' +
+        '<div class="kv"><span>자금 / 병량</span><b>' + Math.round(p.gold).toLocaleString() + '금 / ' + Math.round(p.food) + '섬</b></div>' +
+        '<div class="kv"><span>병력</span><b>' + p.troops.toLocaleString() + ' (보' + p.army.inf + ' 기' + p.army.cav + ' 궁' + p.army.arc + ')</b></div>' +
+        '<p class="dim small" style="margin-top:14px">' + (!p.spouseId ? '혼인하면 가문이 이어지고, 죽으면 자녀가 뒤를 잇는다.' : (E.heirCandidates().length ? '가문을 이을 후계자: ' + E.heirCandidates()[0].name + ' (' + E.heirCandidates()[0].age + '세)' : (p.children.length ? '자녀가 아직 어리다. 14세가 되면 후계자가 될 수 있다.' : '아직 자녀가 없다. 세월이 흐르면 아이가 생길 것이다.'))) + '</p>' +
+        '<h3 class="panel-title" style="margin-top:20px">최근 행적</h3>' +
+        '<div class="mini-log">' + (s.log.slice(-5).reverse().map(l => '<div class="ml-row"><span class="ml-date">' + l.y + '.' + l.m + '</span><span class="ml-text' + (l.type === 'bad' ? ' bad' : l.type === 'good' ? ' good' : '') + '">' + esc(l.t) + '</span></div>').join('') || '<div class="empty-note">기록이 없다</div>') + '</div>' +
+        '<h3 class="panel-title" style="margin-top:20px">가까운 인연</h3>' +
+        '<div class="mini-log">' + (Object.keys(s.relations).filter(id => s.relations[id].met).sort((a, b) => E.affection(b) - E.affection(a)).slice(0, 4).map(id => {
+          const c = D.chars.find(x => x.id === id);
+          return c ? '<div class="ml-row"><span class="ml-date">' + c.name + '</span><span class="ml-text">' + E.relationLabel(E.affection(id)) + ' · ' + E.affection(id) + '</span></div>' : '';
+        }).join('') || '<div class="empty-note">아직 인연이 없다</div>') + '</div>';
+    } else if (UI.tab === 'stats') {
+      body = '<div class="stat-block">' + ['might', 'intel', 'politics', 'charm', 'command'].map(k =>
+        '<div class="stat-line"><span>' + E.statLabel[k] + '</span><div class="bar"><i style="width:' + pct(E.baseStat(k), 100) + '"></i></div><b>' + E.baseStat(k) + '</b></div>').join('') + '</div>' +
+        '<div class="divider"></div>' +
+        '<div class="kv"><span>일기토 전투력</span><b>' + E.duelPower() + '</b></div>' +
+        '<div class="kv"><span>부대 지휘력</span><b>' + E.battleCommand() + '</b></div>' +
+        '<p class="dim small mt10">능력치는 수련·사건·아이템으로 오릅니다. 60을 넘으면 이름 있는 장수, 90을 넘으면 천하의 인재라 불립니다.</p>';
+    } else if (UI.tab === 'family') {
+      body = '<h3 class="gold small" style="margin-bottom:8px">배우자</h3>' +
+        (spouse ? '<div class="list-row"><span class="lr-name">' + spouse.name + '</span><span class="lr-meta">호감 ' + E.affection(spouse.id) + '</span><span class="lr-val">' + (spouse.title || '') + '</span></div>' : '<div class="empty-note">아직 혼인하지 않았다</div>') +
+        '<h3 class="gold small" style="margin:16px 0 8px">자녀</h3>' +
+        (p.children.length ? p.children.map(k => '<div class="list-row"><span class="lr-name">' + k.name + ' (' + (s.year - k.birthYear) + '세)</span><span class="lr-meta">교육 ' + (k.edu || 0) + ' · ' + k.talent + '</span><span class="lr-val">무' + k.stats.might + ' 지' + k.stats.intel + ' 통' + k.stats.command + '</span></div>').join('') : '<div class="empty-note">아직 아이가 없다</div>') +
+        '<p class="dim small mt14">자녀는 14세부터 후계자가 될 수 있다. 교육으로 능력치를 키울 수 있다.</p>';
+    } else if (UI.tab === 'social') {
+      const known = Object.keys(s.relations).filter(id => s.relations[id].met || s.relations[id].affection !== 0);
+      body = known.length ? known.sort((a, b) => E.affection(b) - E.affection(a)).map(id => {
+        const c = D.chars.find(x => x.id === id);
+        if (!c) return '';
+        return '<div class="list-row"><span class="lr-name">' + c.name + (p.sworn.indexOf(id) >= 0 ? ' <span class="tag gold">의형제</span>' : '') + '</span><span class="lr-meta">' + (c.title || '') + '</span><span class="lr-val">' + E.relationLabel(E.affection(id)) + ' (' + E.affection(id) + ')</span></div>';
+      }).join('') : '<div class="empty-note">아직 인연이 없다</div>';
+      if (p.sworn.length) {
+        body += '<h3 class="gold small" style="margin:16px 0 8px">도원의 형제</h3>' + p.sworn.map(id => {
+          const c = D.chars.find(x => x.id === id);
+          return c ? '<div class="list-row"><span class="lr-name">' + c.name + '</span><span class="lr-val">생사지교</span></div>' : '';
+        }).join('');
+      }
+    } else if (UI.tab === 'items') {
+      body = p.items.length ? p.items.map(iid => {
+        const it = D.items[iid];
+        return '<div class="list-row"><span class="lr-name">' + it.name + '</span><span class="lr-meta">' + it.type + '</span><span class="lr-val">' + (it.atk ? '공+' + it.atk : '') + (it.def ? ' 방+' + it.def : '') + (it.intel ? ' 지+' + it.intel : '') + '</span></div>';
+      }).join('') : '<div class="empty-note">가진 것이 없다</div>';
+      if (p.goods && Object.keys(p.goods).length) {
+        body += '<h3 class="gold small" style="margin:16px 0 8px">교역 화물</h3>' + Object.keys(p.goods).map(k => '<div class="list-row"><span class="lr-name">' + k + '</span><span class="lr-val">' + p.goods[k] + '</span></div>').join('');
+      }
+    } else if (UI.tab === 'chronicle') {
+      const logs = s.log.slice(-30).reverse();
+      body = logs.length ? logs.map(l => '<div class="list-row"><span class="lr-meta" style="min-width:56px">' + l.y + '.' + l.m + '</span><span class="lr-name" style="color:' + (l.type === 'bad' ? '#c98079' : l.type === 'good' ? '#9ac4a6' : 'var(--paper-dim)') + '">' + esc(l.t) + '</span></div>').join('') : '<div class="empty-note">기록이 없다</div>';
+    }
+
+    $('#screen-char').innerHTML =
+      '<div class="char-wrap">' +
+      '<div class="char-hero"><div class="seal">' + esc(p.name.slice(0, 1)) + '</div>' +
+      '<h2>' + esc(p.name) + '</h2><div class="ctitle">' + E.rankName() + ' · ' + E.age(s) + '세</div>' +
+      '<div class="ctags">' + p.traits.map(t => '<span class="tag gold">' + t + '</span>').join('') + '</div>' +
+      '<div class="divider"></div>' +
+      '<div class="char-stats">' + ['might', 'intel', 'politics', 'charm', 'command'].map(k =>
+        '<div class="cs-row"><span>' + E.statLabel[k] + '</span><div class="cs-bar"><i style="width:' + pct(E.baseStat(k), 100) + '"></i></div><b>' + E.baseStat(k) + '</b></div>').join('') + '</div>' +
+      '<div class="divider"></div>' +
+      '<div class="kv small"><span>명성</span><b>' + Math.round(p.fame) + '</b></div>' +
+      '<div class="kv small"><span>악명</span><b>' + Math.round(p.infamy) + '</b></div>' +
+      '<div class="kv small"><span>공적</span><b>' + p.merit + '</b></div>' +
+      '<div class="kv small"><span>소속</span><b>' + (p.factionId ? E.factionName(p.factionId) : '재야') + '</b></div>' +
+      '</div>' +
+      '<div class="panel" style="padding:22px">' +
+      '<div class="tabs">' + tabs.map(t => '<button class="tab' + (UI.tab === t[0] ? ' active' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
+      body + '</div></div>';
+    $$('#screen-char [data-tab]').forEach(b => b.addEventListener('click', function () { UI.tab = b.dataset.tab; UI.renderChar(); }));
+  };
+
+  UI.showCharDetail = function (charId) {
+    const s = E.state;
+    const c = D.chars.find(x => x.id === charId);
+    if (!c) return;
+    const st = s.world.chars[charId];
+    const aff = E.affection(charId);
+    const canDrink = st.city === s.player.cityId;
+    UI.modal({
+      title: c.name + ' ' + (c.hanja || ''), eyebrow: (c.title || '') + ' · ' + E.factionName(st.faction), seal: c.name.slice(0, 1),
+      html: '<p class="quote">"' + c.quote + '"</p>' +
+        '<p>' + c.desc + '</p>' +
+        '<div class="derived" style="grid-template-columns:1fr 1fr">' +
+        ['might', 'intel', 'politics', 'charm', 'command'].map(k => '<div><span>' + E.statLabel[k] + '</span><b>' + c.stats[k] + '</b></div>').join('') + '</div>' +
+        '<div class="kv small" style="margin-top:10px"><span>호감도</span><b>' + E.relationLabel(aff) + ' (' + aff + ')</b></div>' +
+        '<div class="kv small"><span>거처</span><b>' + E.cityDef(st.city).name + '</b></div>' +
+        (c.romance ? '<p class="dim small">혼인 가능 인물 — 호감도 40 이상, 명성 25 이상, 200금</p>' : ''),
+      choices: [
+        canDrink ? { label: '술을 나눈다', hint: '금 30 · 호감도 상승', run: function () { UI.closeModal(); UI.result(A.drink(charId)); } } : null,
+        canDrink && !st.faction ? { label: '등용을 권한다', hint: '행동 1 · 확률', run: function () { UI.closeModal(); UI.result(A.recruit(charId)); } } : null,
+        c.romance && convMaybeAff(aff) && !s.player.spouseId ? { label: '청혼한다', hint: '호감도 ' + aff + ' · 200금', run: function () { UI.closeModal(); UI.result(A.propose(charId)); } } : null,
+        canDrink && c.romance ? { label: '선물을 건넨다', hint: '금 100 · 호감도 +8', run: function () { UI.closeModal(); UI.gift(charId); } } : null
+      ].filter(Boolean),
+      actions: [{ label: '닫는다', run: function () { UI.closeModal(); } }]
+    });
+  };
+  const convMaybeAff = function (a) { return a >= 40; };
+
+  UI.gift = function (charId) {
+    const s = E.state, p = s.player;
+    if (p.gold < 100) { UI.toast('금이 부족합니다', 'bad'); return; }
+    p.gold -= 100;
+    E.addAffection(charId, 8);
+    E.changed();
+    UI.result({ type: 'text', title: '선물', html: '<p>비단과 향을 건넸다. ' + D.chars.find(c => c.id === charId).name + '의 눈이 부드러워졌다.</p><p class="dim small">금 -100 · 호감도 +8</p>' });
+  };
+
+  /* ---------------- 전투 화면 ---------------- */
+  UI.startBattleScreen = function () {
+    UI.show('battle');
+    UI.renderBattle();
+  };
+
+  UI.captureModal = function (b) {
+    const s = E.state, p = s.player;
+    const ransom = 200 + (p.rankLevel || 0) * 150 + Math.round(p.gold * 0.1);
+    const gen = b.enemy.generalId ? D.chars.find(c => c.id === b.enemy.generalId) : null;
+    UI.modal({
+      title: '포로가 되었다', eyebrow: '전투 · 사로잡힘', seal: '擒',
+      html: '<p>칼이 목에 닿았다. 적장이 내 얼굴을 내려다본다. 선택은 단 한 번뿐이다.</p>' +
+        '<div class="warnbox">몸값 ' + ransom + '금 · 탈옥 실패 시 큰 부상 · 설득 실패 시 처형 위험</div>',
+      choices: [
+        { label: '투항한다', hint: '몸값 ' + ransom + '금 · 명성 -4', run: function () {
+          UI.closeModal();
+          p.gold = Math.max(0, p.gold - ransom);
+          E.applyEffects({ fame: -4, infamy: 1, hp: -8 });
+          E.log('포로가 되어 몸값 ' + ransom + '금을 치렀다. 굴욕은 오래 남는다.', 'bad');
+          UI.afterCapture('투항');
+        } },
+        { label: '탈옥을 시도한다', hint: '무력 판정 · 성공률 ' + E.checkOdds({ stat: 'might', dc: 55 }) + '%', run: function () {
+          UI.closeModal();
+          if (E.rollCheck({ stat: 'might', dc: 55 })) {
+            E.applyEffects({ hp: -12, fame: 3 });
+            E.log('밤에 밧줄을 끊고 달아났다. 달빛이 나를 도왔다.', 'good');
+            UI.afterCapture('탈옥 성공');
+          } else {
+            p.gold = Math.max(0, p.gold - ransom);
+            E.applyEffects({ hp: -26, infamy: 2, fame: -2 });
+            E.log('탈옥에 실패해 붙잡혔다. 몸값을 치르고 풀려났다.', 'bad');
+            UI.afterCapture('탈옥 실패');
+          }
+        } },
+        { label: '적장을 설득한다', hint: '매력 판정 · 성공률 ' + E.checkOdds({ stat: 'charm', dc: 62 }) + '% · 실패 시 위험', risky: true, run: function () {
+          UI.closeModal();
+          if (E.rollCheck({ stat: 'charm', dc: 62 })) {
+            E.applyEffects({ fame: 5, hp: -4 });
+            if (gen) E.addAffection(gen.id, 15);
+            E.log('적장이 칼을 거두었다. "네 말이 맞다. 가라."', 'good');
+            UI.afterCapture('설득 성공');
+          } else if (E.chance(35)) {
+            E.log('적장은 고개를 저었고, 칼이 내려왔다.', 'bad');
+            E.die('처형');
+            UI.closeModal(); UI.showDeath();
+          } else {
+            p.gold = Math.max(0, p.gold - ransom);
+            E.applyEffects({ hp: -18, infamy: 2 });
+            UI.afterCapture('설득 실패');
+          }
+        } }
+      ],
+      actions: []
+    });
+  };
+
+  UI.afterCapture = function (how) {
+    const b = C.battle;
+    UI.modal({
+      title: how, eyebrow: '전투', seal: '擒',
+      html: '<p>' + (how === '투항' ? '몸값을 치르고 풀려났다. 살아남은 것이 다행인지, 수치인지 알 수 없다.' : how === '탈옥 성공' ? '어둠 속을 달렸다. 뒤에서 고함소리가 들렸지만, 잡히지 않았다.' : how === '설득 성공' ? '적장은 나를 보내주었다. 그 눈에 존경이 스쳐 지나갔다.' : '결국 몸값을 치렀다. 상처가 깊다.') + '</p>',
+      actions: [{ label: '돌아간다', cls: 'primary', run: function () { UI.closeModal(); C.close(); UI.show('city'); UI.renderAll(); } }]
+    });
+  };
+
+  UI.renderBattle = function () {
+    const b = C.battle;
+    if (!b) { UI.show('city'); return; }
+    if (!b.active) {
+      if (b.captured) { UI.captureModal(b); b.captured = false; return; }
+      const results = { win: ['승리', '적군이 무너졌다. 전장에 승리의 북소리가 울린다.'], lose: ['패배', '진형이 무너졌다. 목숨을 건져야 한다.'], draw: ['무승부', '해가 저물어 양군이 물러났다.'], retreat: ['후퇴', '아군을 보존했다. 그러나 물러난 것은 사실이다.'] };
+      const r = results[b.result] || ['전투 종료', ''];
+      const occupied = b.result === 'win' && b.playerSide === 'atk';
+      UI.modal({
+        title: r[0], eyebrow: '전투', seal: '戰',
+        html: '<p>' + r[1] + '</p><div class="infobox">아군 ' + b.player.troops.toLocaleString() + '명 생존 · 적군 ' + b.enemy.troops.toLocaleString() + '명 생존</div>' +
+          (occupied ? '<p class="jade mt10">' + E.cityDef(b.cityId).name + '의 성문이 열렸다. 이제 이 성은 내 것이다.</p>' : ''),
+        actions: [{ label: '돌아간다', cls: 'primary', run: function () { UI.closeModal(); C.close(); if (E.state.mode === 'dead') { UI.showDeath(); return; } if (E.state.mode === 'unified') { UI.showVictory(); return; } UI.show('city'); UI.renderAll(); } }]
+      });
+      return;
+    }
+    const pR = pct(b.player.troops, Math.max(1, b.player.startTroops));
+    const eR = pct(b.enemy.troops, Math.max(1, b.enemy.startTroops));
+    $('#screen-battle').innerHTML =
+      '<div class="battle-wrap">' +
+      '<div class="battle-top">' +
+      '<div class="army-card"><div class="aname">' + esc(b.player.name) + '군</div><div class="acmd">지휘 ' + b.player.cmd + ' · ' + (b.playerSide === 'atk' ? '공격측' : '수비측') + '</div>' +
+      '<div class="army-bars"><div class="abline"><span>병력</span><div class="bar"><i style="width:' + pR + '"></i></div><b>' + b.player.troops.toLocaleString() + '</b></div>' +
+      '<div class="abline"><span>사기</span><div class="bar mor"><i style="width:' + b.player.morale + '%"></i></div><b>' + Math.round(b.player.morale) + '</b></div></div></div>' +
+      '<div class="battle-vs">VS</div>' +
+      '<div class="army-card enemy"><div class="aname">' + esc(b.enemy.name) + '</div><div class="acmd">지휘 ' + b.enemy.cmd + ' · ' + (b.playerSide === 'atk' ? '수비측' : '공격측') + ' · ' + b.terrain + '</div>' +
+      '<div class="army-bars"><div class="abline"><span>병력</span><div class="bar"><i style="width:' + eR + '"></i></div><b>' + b.enemy.troops.toLocaleString() + '</b></div>' +
+      '<div class="abline"><span>사기</span><div class="bar mor"><i style="width:' + b.enemy.morale + '%"></i></div><b>' + Math.round(b.enemy.morale) + '</b></div></div></div>' +
+      '</div>' +
+      '<div class="battle-log" id="battleLog">' + b.log.map(l => '<p class="' + l.cls + '">' + l.t + '</p>').join('') + '</div>' +
+      '<div class="round-hint">' + b.round + '합째 · 날씨 ' + b.weather + ' · 지형 ' + b.terrain + (b.playerSide === 'atk' && b.kind === 'siege' ? ' · 성벽 ' + b.cityWalls : '') + '</div>' +
+      '<div class="tactics">' + Object.keys(D.tactics).map(t => {
+        const dis = t === 'retreat' ? '' : '';
+        return '<button class="tactic" data-tactic="' + t + '"><b>' + D.tactics[t].name + '</b><span>' + D.tactics[t].desc + '</span></button>';
+      }).join('') +
+      (b.canDuel ? '<button class="tactic duel" data-duel="1"><b>일기토를 신청한다</b><span>적장 ' + (b.enemy.generalId ? (D.chars.find(c => c.id === b.enemy.generalId) || {}).name || b.enemy.name : '') + '과(와) 1:1</span></button>' : '') +
+      '</div>' +
+      '<div class="battle-foot">' +
+      '<div class="bf-col"><b>지형 · ' + b.terrain + '</b><span>' + (b.terrain === '평야' ? '기병에 유리, 매복에 불리' : b.terrain === '산악' ? '궁병·매복에 유리, 기병 불리' : b.terrain === '습지' ? '기병 크게 불리, 화계 약화' : b.terrain === '물가' ? '궁병 유리, 기병 불리' : '기병 유리, 화계 강화') + '</span></div>' +
+      '<div class="bf-col"><b>날씨 · ' + b.weather + '</b><span>' + (b.weather === '비' ? '화계 위력 절반' : b.weather === '바람' ? '화계 위력 증가' : b.weather === '안개' ? '지휘력 판정이 흔들린다' : '특별한 영향 없음') + '</span></div>' +
+      '<div class="bf-col"><b>아군 편성</b><span>보병 ' + b.player.inf.toLocaleString() + ' · 기병 ' + b.player.cav.toLocaleString() + ' · 궁병 ' + b.player.arc.toLocaleString() + '</span></div>' +
+      '</div></div>';
+    const logEl = $('#battleLog');
+    if (logEl) logEl.scrollTop = logEl.scrollHeight;
+    $$('#screen-battle [data-tactic]').forEach(btn => btn.addEventListener('click', function () {
+      UI.sfx(btn.dataset.tactic === 'fire' ? 'drum' : 'sword');
+      C.battleChoose(btn.dataset.tactic);
+      UI.renderBattle();
+      UI.renderHUD();
+    }));
+    $$('#screen-battle [data-duel]').forEach(btn => btn.addEventListener('click', function () {
+      UI.challengeDuel();
+    }));
+  };
+
+  UI.challengeDuel = function () {
+    const b = C.battle;
+    if (!b || !b.canDuel) return;
+    const eid = b.enemy.generalId;
+    const c = eid ? D.chars.find(x => x.id === eid) : null;
+    if (!c) { UI.toast('적장이 응하지 않는다', 'bad'); return; }
+    UI.sfx('drum');
+    if (!C.duelAccept(eid)) {
+      b.canDuel = false;
+      C.blog(c.name + '이(가) 일기토를 거절했다. "목숨은 아까운 법이지."', '');
+      UI.renderBattle();
+      return;
+    }
+    C.startDuel({
+      enemyId: eid,
+      intro: c.name + '이(가) 말을 몰아 진 앞에 나섰다. "나와 겨뤄보겠나!"',
+      onEnd: function (result) {
+        UI.closeModal();
+        UI.show('battle');
+        UI.renderBattle();
+        UI.renderHUD();
+      }
+    });
+    UI.startDuelScreen();
+  };
+
+  /* ---------------- 일기토 화면 ---------------- */
+  UI.startDuelScreen = function () {
+    UI.show('duel');
+    UI.renderDuel();
+  };
+
+  UI.renderDuel = function () {
+    const d = C.duel;
+    if (!d) { UI.show('city'); UI.renderAll(); return; }
+    if (!d.active) {
+      const txt = d.result === 'win' ? '적장이 말에서 떨어졌다.' : '무릎이 꺾였다. 하늘이 보였다.';
+      UI.modal({
+        title: d.result === 'win' ? '일기토 승리' : '일기토 패배', eyebrow: '一騎討', seal: '鬪',
+        html: '<p>' + txt + '</p><p class="dim small">' + (d.practice ? '연습이었다. 다행이다.' : '전장의 사기가 크게 흔들렸다.') + '</p>',
+        actions: [{ label: '돌아간다', cls: 'primary', run: function () { UI.closeModal(); C.duel = null; if (C.battle && C.battle.active) { UI.show('battle'); UI.renderBattle(); } else { UI.show('city'); UI.renderAll(); } } }]
+      });
+      return;
+    }
+    const dact = [
+      ['attack', '공격', '정면으로 벤다'],
+      ['defend', '방어', '막고 기를 모은다'],
+      ['dodge', '회피', '흘리고 거리를 둔다'],
+      ['taunt', '도발', '허를 찌른다'],
+      ['special', '필살', d.player.ki >= 100 ? '기의 일격' : '기 부족(' + Math.floor(d.player.ki) + '%)']
+    ];
+    $('#screen-duel').innerHTML =
+      '<div class="duel-wrap">' +
+      '<div class="duel-stage">' +
+      '<div class="duel-fighters">' +
+      '<div class="fighter"><div class="fart">' + (d.practice ? '校' : '我') + '</div><div class="fname">' + esc(d.player.name) + '</div><div class="fweapon">무력 ' + d.player.might + '</div>' +
+      '<div class="fhp"><i style="width:' + pct(d.player.hp, d.player.maxHp) + '"></i></div><div class="fki"><i style="width:' + d.player.ki + '%"></i></div><div class="fcap">체력 · 기</div></div>' +
+      '<div class="vsmark" style="font-size:1.4rem;color:var(--crimson)">對</div>' +
+      '<div class="fighter"><div class="fart">' + (d.enemy.style === 'aggressive' ? '猛' : d.enemy.style === 'defensive' ? '守' : '詭') + '</div><div class="fname">' + esc(d.enemy.name) + '</div><div class="fweapon">무력 ' + d.enemy.might + '</div>' +
+      '<div class="fhp"><i style="width:' + pct(d.enemy.hp, d.enemy.maxHp) + '"></i></div><div class="fki"><i style="width:' + d.enemy.ki + '%"></i></div><div class="fcap">체력 · 기</div></div>' +
+      '</div></div>' +
+      '<div class="duel-read">' + C.duelHint() + '</div>' +
+      '<div class="duel-log" id="duelLog">' + d.log.map(l => '<p class="' + l.cls + '">' + l.t + '</p>').join('') + '</div>' +
+      '<div class="duel-acts">' + dact.map(a =>
+        '<button class="dact' + (a[0] === 'special' ? ' special' : '') + '" data-dact="' + a[0] + '"' + (a[0] === 'special' && d.player.ki < 100 ? ' disabled' : '') + '><b>' + a[1] + '</b><span>' + a[2] + '</span></button>').join('') + '</div>' +
+      '<div class="duel-foot">' +
+      '<div class="bf-col"><b>상성</b><span>공격은 도발을 벤다 · 도발은 방어를 뚫는다 · 방어는 공격을 막는다</span></div>' +
+      '<div class="bf-col"><b>필살</b><span>기 100%에서 사용. 적이 회피하면 빗나간다.</span></div>' +
+      '<div class="bf-col"><b>통찰</b><span>지력이 높을수록 적의 자세를 읽어낸다.</span></div>' +
+      '</div>' +
+      '<p class="center dim small mt10">' + d.round + '합 · 기 ' + Math.floor(d.player.ki) + '% · 상대 기 ' + Math.floor(d.enemy.ki) + '%</p>' +
+      '</div>';
+    const logEl = $('#duelLog');
+    if (logEl) logEl.scrollTop = logEl.scrollHeight;
+    $$('#screen-duel [data-dact]').forEach(b => b.addEventListener('click', function () {
+      UI.sfx(b.dataset.dact === 'special' ? 'gong' : 'sword');
+      const r = C.duelChoose(b.dataset.dact);
+      if (r && r.error) { UI.toast(r.error, 'bad'); return; }
+      UI.renderDuel();
+      UI.renderHUD();
+    }));
+  };
+
+  /* ---------------- 사망/계승 ---------------- */
+  UI.showDeath = function () {
+    const s = E.state, p = s.player;
+    const heirs = E.heirCandidates();
+    const toasts = $('#toast-layer'); if (toasts) toasts.innerHTML = '';
+    UI.show('end');
+    const scenes = s.history.slice(-3).reverse();
+    $('#screen-end').innerHTML =
+      '<div class="end-wrap">' +
+      '<div class="end-seal">' + (s.death && s.death.cause === '전사' ? '戰死' : '永眠') + '</div>' +
+      '<h1>' + esc(p.name) + '</h1>' +
+      '<div class="end-sub">' + (p.birthYear) + ' — ' + s.year + ' · ' + E.age(s) + '세 · ' + D.pathNames[p.path] + (p.factionId ? ' · ' + E.factionName(p.factionId) : '') + '</div>' +
+      '<div class="end-stats">' +
+      '<div class="end-stat"><span>명성</span><b>' + Math.round(p.fame) + '</b></div>' +
+      '<div class="end-stat"><span>악명</span><b>' + Math.round(p.infamy) + '</b></div>' +
+      '<div class="end-stat"><span>전투</span><b>' + p.battlesWon + '승 ' + p.battlesLost + '패</b></div>' +
+      '<div class="end-stat"><span>가문</span><b>' + (p.generation || 1) + '대</b></div>' +
+      '</div>' +
+      '<div class="end-eulogy">' + esc(p.name) + E.josa(p.name, 'eun') + ' ' + D.pathNames[p.path] + E.josa(D.pathNames[p.path], 'ro') + ' ' + (p.factionId ? E.factionName(p.factionId) + '의 ' : '') + '길을 걸었다.<br>' +
+      (function () {
+        const sp = p.spouseId ? D.chars.find(c => c.id === p.spouseId) : null;
+        if (sp && p.children.length) return '배우자 ' + sp.name + E.josa(sp.name, 'wa') + ' 함께했고, 자녀 ' + p.children.length + '명을 남겼다.<br>';
+        if (sp) return '배우자 ' + sp.name + E.josa(sp.name, 'wa') + ' 함께했다.<br>';
+        if (p.children.length) return '자녀 ' + p.children.length + '명을 남겼다.<br>';
+        return '홀로 걷다 홀로 멈추었다.<br>';
+      })() +
+      '사인: ' + (s.death ? s.death.cause : '병') + (s.death ? ' · ' + s.death.y + '년 ' + s.death.m + '월' : '') + '.<br><br>' +
+      (scenes.length ? '이름을 남긴 순간들.<br>' + scenes.map(h => '· ' + h.y + '년 — ' + h.title).join('<br>') + '<br><br>' : '') +
+      (heirs.length ? '가문은 아직 끝나지 않았다.' : '이름은 바람에 흩어지고, 가문은 여기서 끝났다.') + '</div>' +
+      (heirs.length ? '<p class="dim small">후계자: ' + heirs.map(h => h.name + '(' + h.age + '세)').join(', ') + '</p>' : '') +
+      '<div class="flex gap10 wrap" style="justify-content:center;margin-top:20px">' +
+      (heirs.length ? heirs.slice(0, 3).map(h => '<button class="btn primary" data-heir="' + h.id + '">' + h.name + '으로 잇는다</button>').join('') : '') +
+      '<button class="btn" data-end="title">처음으로</button>' +
+      '</div></div>';
+    $$('#screen-end [data-heir]').forEach(b => b.addEventListener('click', function () {
+      E.succeed(b.dataset.heir);
+      UI.sfx('gong');
+      UI.show('city');
+      UI.place = 'home';
+      UI.renderAll();
+      UI.modal({
+        title: '세대를 잇다', eyebrow: '가문', seal: '繼',
+        html: '<p>' + esc(E.state.player.name) + '이(가) 아버지의 자리에 섰다. 남은 것은 이름과 빚, 그리고 몇 개의 약속이다.</p><p class="dim small">' + (E.state.player.generation) + '대째 · 명성 ' + Math.round(E.state.player.fame) + '</p>',
+        actions: [{ label: '계속', cls: 'primary', run: function () { UI.closeModal(); UI.renderAll(); } }]
+      });
+    }));
+    $$('#screen-end [data-end]').forEach(b => b.addEventListener('click', function () {
+      E.state = null; UI.renderTitle();
+    }));
+  };
+
+  /* ---------------- 저장/설정/기록 ---------------- */
+  UI.showSaves = function (loadOnly) {
+    const saves = E.listSaves();
+    const rows = saves.map(sv => {
+      if (sv.empty) return '<div class="slot"><span class="snum">' + (sv.slot === 'auto' ? '자동' : sv.slot) + '</span><span class="sinfo"><b>빈 슬롯</b><span>저장할 수 있다</span></span><span class="sact">' + (sv.slot !== 'auto' ? '<button class="btn small" data-save="' + sv.slot + '">저장</button>' : '') + '</span></div>';
+      return '<div class="slot"><span class="snum">' + (sv.slot === 'auto' ? '자동' : sv.slot) + '</span>' +
+        '<span class="sinfo"><b>' + esc(sv.name) + ' · ' + sv.title + '</b><span>' + sv.year + '년 ' + sv.month + '월 · ' + sv.generation + '대 · ' + new Date(sv.at).toLocaleString('ko-KR') + '</span></span>' +
+        '<span class="sact"><button class="btn small" data-load="' + sv.slot + '">불러오기</button>' + (sv.slot !== 'auto' ? '<button class="btn small danger" data-del="' + sv.slot + '">×</button>' : '') + '</span></div>';
+    }).join('');
+    UI.modal({
+      title: loadOnly ? '이어하기' : '저장 / 불러오기', eyebrow: '기록 보관', wide: false,
+      html: '<div class="slots">' + rows + '</div><p class="dim small mt10">저장은 브라우저에 남는다. 자동 저장은 매달 갱신된다.</p>' +
+        '<div class="divider"></div>' +
+        '<div class="opt-row"><span>효과음</span><button class="switch ' + (Snd.on ? 'on' : '') + '" data-opt="sound"></button></div>' +
+        '<div class="opt-row"><span>배경 음</span><button class="switch ' + (UI._bgm ? 'on' : '') + '" data-opt="bgm"></button></div>' +
+        '<div class="opt-row"><span>새 게임</span><button class="btn small" data-opt="newgame">처음부터</button></div>',
+      actions: [{ label: '닫는다', run: function () { UI.closeModal(); } }]
+    });
+    $$('#modal-box [data-save]').forEach(b => b.addEventListener('click', function () {
+      if (!E.state) return; E.save(b.dataset.save); UI.closeModal(); UI.showSaves();
+    }));
+    $$('#modal-box [data-load]').forEach(b => b.addEventListener('click', function () {
+      const sl = b.dataset.load;
+      if (E.load(sl)) { UI.closeModal(); UI.show('city'); UI.place = 'office'; UI.renderAll(); UI.processPending(); }
+      else UI.toast('불러오기 실패', 'bad');
+    }));
+    $$('#modal-box [data-del]').forEach(b => b.addEventListener('click', function () {
+      E.deleteSave(b.dataset.del); UI.closeModal(); UI.showSaves(loadOnly);
+    }));
+    $$('#modal-box [data-opt]').forEach(b => b.addEventListener('click', function () {
+      const o = b.dataset.opt;
+      if (o === 'sound') { Snd.toggle(); b.classList.toggle('on', Snd.on); UI.renderHUD(); }
+      if (o === 'bgm') { UI._bgm = !UI._bgm; b.classList.toggle('on', UI._bgm); if (UI._bgm) Snd.startBgm(); else Snd.stopBgm(); }
+      if (o === 'newgame') { UI.closeModal(); UI.modal({ title: '새 게임', html: '<p>지금의 기록은 자동 저장에 남아 있다. 새 장수를 만들겠는가?</p>', actions: [{ label: '취소', run: function () { UI.closeModal(); } }, { label: '새로 시작', cls: 'primary', run: function () { UI.closeModal(); UI.renderCreate(); } }] }); }
+    }));
+  };
+
+  UI.showLog = function () {
+    const s = E.state;
+    if (!s) return;
+    const logs = s.log.slice(-60).reverse();
+    UI.modal({
+      title: '기록', eyebrow: E.eraString(s), wide: true,
+      html: '<div style="max-height:50vh;overflow:auto">' + logs.map(l => '<div class="list-row"><span class="lr-meta" style="min-width:64px">' + l.y + '.' + l.m + '</span><span class="lr-name" style="color:' + (l.type === 'bad' ? '#c98079' : l.type === 'good' ? '#9ac4a6' : l.type === 'quote' ? '#cbb98f' : 'var(--paper-dim)') + '">' + esc(l.t) + '</span></div>').join('') + '</div>',
+      actions: [{ label: '닫는다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  /* ---------------- 전체 렌더 ---------------- */
+  UI.renderAll = function () {
+    if (!E.state) return;
+    UI.renderHUD();
+    UI.renderLogbar();
+    if (UI.screen === 'city') UI.renderCity();
+    else if (UI.screen === 'map') UI.mapSel = UI.mapSel; // 지도는 수동
+    else if (UI.screen === 'char') UI.renderChar();
+    else if (UI.screen === 'battle') UI.renderBattle();
+    else if (UI.screen === 'duel') UI.renderDuel();
+  };
+
+  UI.toast = function (msg, kind) {
+    const el = document.createElement('div');
+    el.className = 'toast ' + (kind || '');
+    el.textContent = msg;
+    $('#toast-layer').appendChild(el);
+    setTimeout(function () { el.style.transition = 'opacity .4s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 400); }, 2200);
+  };
+
+  /* ---------------- 내비게이션 ---------------- */
+  UI.bindNav = function () {
+    $$('.navbtn[data-nav]').forEach(b => b.addEventListener('click', function () {
+      const n = b.dataset.nav;
+      UI.sfx('click');
+      if (!E.state) return;
+      if (n === 'city') { UI.show('city'); UI.renderCity(); }
+      else if (n === 'map') UI.showMap();
+      else if (n === 'char') { UI.show('char'); UI.renderChar(); }
+      else if (n === 'log') UI.showLog();
+      else if (n === 'save') UI.showSaves();
+      else if (n === 'help') UI.introModal();
+      else if (n === 'sound') { Snd.toggle(); UI.renderHUD(); UI.toast(Snd.on ? '소리 켜짐' : '소리 꺼짐'); }
+    }));
+  };
+
+  /* ---------------- 초기화 ---------------- */
+  UI.init = function () {
+    try { if (localStorage.getItem('tg_sound') === '0') Snd.on = false; } catch (e) { }
+    E.hooks.onLog = function (t) { UI.renderLogbar(); };
+    E.hooks.onChange = function () { };
+    E.hooks.onToast = function (t, k) { UI.toast(t, k); };
+    UI.bindNav();
+    document.addEventListener('keydown', function (e) {
+      if ($('#modal-layer') && !$('#modal-layer').classList.contains('hidden')) return;
+      if (!E.state) return;
+      const k = e.key.toLowerCase();
+      if (k === 'm') { UI.showMap(); }
+      else if (k === 'c') { UI.show('char'); UI.renderChar(); }
+      else if (k === ' ') { e.preventDefault(); UI.advance(); }
+      else if (k >= '1' && k <= '6') {
+        const pl = D.places[parseInt(k, 10) - 1];
+        if (pl) { UI.place = pl.id; if (UI.screen !== 'city') UI.show('city'); UI.renderCity(); }
+      }
+    });
+    // 사운드 초기화 (첫 클릭)
+    document.addEventListener('pointerdown', function once() {
+      Snd.init();
+      document.removeEventListener('pointerdown', once);
+    });
+    UI.renderTitle();
+  };
+
+  global.UI = UI;
+})(window);
