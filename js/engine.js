@@ -544,8 +544,19 @@
     const fm = E.focusMonthly();
     income += fm.gold; foodGain += fm.food;
 
+    const goldBefore = p.gold, foodBefore = p.food;
     p.gold += income - expense;
     p.food += foodGain - foodUse;
+
+    // 이달의 정산 기록 (UI의 결산 띠가 이 값을 읽는다)
+    s.stats.lastSettle = {
+      y: s.year, m: s.month,
+      income: income, expense: expense, gold: Math.round(p.gold - goldBefore),
+      foodGain: foodGain, foodUse: foodUse, food: Math.round(p.food - foodBefore),
+      salary: (p.path === 'officer' && p.factionId) ? (60 + p.rankLevel * 40) : 0,
+      upkeep: p.troops > 0 ? Math.round(p.troops * 0.03 * Math.max(0.5, 1 + (cb.upkeep || 0))) : 0,
+      troops: p.troops
+    };
 
     if (p.gold < 0) {
       p.gold = 0;

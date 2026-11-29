@@ -131,10 +131,47 @@
     }
     $('#hud-title').textContent = E.rankName();
     $('#hud-name').textContent = p.name;
-    const goldEl = $('#res-gold'); goldEl.textContent = Math.round(p.gold).toLocaleString();
-    $('#res-food').textContent = Math.round(p.food).toLocaleString();
-    $('#res-troops').textContent = p.troops.toLocaleString();
+
+    // 수치 변화 피드백: 값이 바뀌면 칸이 튀고 증감분이 잠깐 떠오른다
+    const cur = {gold:Math.round(p.gold), food:Math.round(p.food), troops:p.troops, hp:Math.round(p.hp), fame:Math.round(p.fame)};
+    const prev = UI._prevHud;
+    const rawD = k => prev ? cur[k] - prev[k] : 0;
+    // 직후에 모달이 열려 다시 그려져도 증감분이 사라지지 않게 잠깐 붙잡아 둔다
+    const now = Date.now();
+    if(!UI._hold) UI._hold = {};
+    ['gold','food','troops','hp','fame'].forEach(function(k){
+      const v = rawD(k);
+      if(v) UI._hold[k] = { v: v, ts: now };
+    });
+    const d = function(k){
+      const h = UI._hold[k];
+      if(h && now - h.ts < 1800 && rawD(k) === 0) return h.v;
+      return rawD(k);
+    };
+    UI.setRes = function(sel, val, delta){
+      const b = $(sel); if(!b) return;
+      b.textContent = val;
+      const host = b.parentElement;
+      const old = host.querySelector('.d');
+      if(old) old.remove();
+      host.classList.remove('up','down');
+      if(delta){
+        void host.offsetWidth;
+        host.classList.add(delta > 0 ? 'up' : 'down');
+        const em = document.createElement('em');
+        em.className = 'd ' + (delta > 0 ? 'up' : 'down');
+        em.textContent = (delta > 0 ? '+' : '−') + Math.abs(delta).toLocaleString();
+        host.appendChild(em);
+      }
+    };
+    UI.setRes('#res-gold', Math.round(p.gold).toLocaleString(), d('gold'));
+    UI.setRes('#res-food', Math.round(p.food).toLocaleString(), d('food'));
+    UI.setRes('#res-troops', p.troops.toLocaleString(), d('troops'));
     $('#res-morale').textContent = Math.round(p.morale);
+    const hpDelta = d('hp');
+    if(hpDelta){ const host = $('#val-hp').parentElement; host.classList.remove('hp-up','hp-down'); void host.offsetWidth; host.classList.add(hpDelta>0?'hp-up':'hp-down'); }
+    UI._prevHud = cur;
+    const goldEl = $('#res-gold');
     goldEl.parentElement.classList.toggle('low', p.gold < 50);
     $('#res-food').parentElement.classList.toggle('low', p.food < 10);
     $('#bar-hp').style.width = pct(p.hp, p.maxHp);
@@ -536,8 +573,11 @@
     const s = E.state, p = s.player;
     const hub = D.places.find(x => x.id === placeId) || D.places[0];
     const head = '<p class="narr">' + cd.desc + '</p><p class="narr dim">' + hub.flavor + '</p>';
-    const act = (id, name, desc, cost, risk) =>
-      '<button class="action" data-a="' + id + '"><span class="atxt"><b>' + name + '</b><span>' + desc + '</span></span><span class="acost' + (risk ? ' risk' : '') + '">' + cost + '</span></button>';
+    const act = (id, name, desc, cost, risk) => {
+      const needAP = String(cost).indexOf('행동') >= 0;
+      const noAP = needAP && s.ap <= 0;
+      return '<button class="action' + (noAP ? ' noap' : '') + '" data-a="' + id + '"' + (noAP ? ' disabled' : '') + '><span class="atxt"><b>' + name + '</b><span>' + desc + '</span></span><span class="acost' + (risk ? ' risk' : '') + '">' + (noAP ? '행동력 없음' : cost) + '</span></button>';
+    };
     let main = '', more = '';
 
     if (placeId === 'court') {
@@ -632,7 +672,26 @@
     E.advanceMonth();
     E.autosave();
     UI.renderAll();
+    UI._settlePending = s.stats.lastSettle;
     setTimeout(function () { UI.processPending(); }, 120);
+  };
+
+  /* 달이 바뀔 때 잠깐 떠오르는 정산 띠 — 숫자로 한 달을 돌아본다 */
+  UI.showSettle = function (st) {
+    if (!st) return;
+    const host = document.getElementById('app');
+    const old = host.querySelector('.settle-strip');
+    if (old) old.remove();
+    const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toLocaleString();
+    const el = document.createElement('div');
+    el.className = 'settle-strip';
+    el.innerHTML =
+      '<span class="ss-k">' + st.m + '월 정산</span>' +
+      '<span class="ss-item ' + (st.gold >= 0 ? 'up' : 'down') + '"><i>금</i>' + sign(st.gold) + '</span>' +
+      '<span class="ss-item ' + (st.food >= 0 ? 'up' : 'down') + '"><i>량</i>' + sign(st.food) + '</span>' +
+      '<span class="ss-sub">수입 ' + st.income.toLocaleString() + (st.upkeep ? ' · 군 유지 ' + st.upkeep.toLocaleString() : '') + (st.troops ? ' · 병사 ' + st.troops.toLocaleString() : '') + '</span>';
+    host.appendChild(el);
+    setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 700); }, 4600);
   };
 
   /* ---------------- 행동 처리 ---------------- */
@@ -972,9 +1031,16 @@
       choices: targets.map(cid => {
         const c = E.city(cid);
         const cd = E.cityDef(cid);
+        // 예상 승산: 병력·지휘·사기 vs 수비병력·성벽
+        const myPow = Math.max(1, p.troops * (0.55 + E.battleCommand() / 140) * (0.7 + p.morale / 170));
+        const enPow = Math.max(1, c.troops * (0.62 + 55 / 140) * (1 + c.walls * 0.045));
+        const odds = E.clamp(Math.round(50 + (myPow - enPow) / enPow * 42), 4, 96);
+        const oddsCls = odds >= 62 ? 'jade' : odds >= 42 ? 'gold' : 'crimson';
         return {
           label: cd.name + ' — ' + E.factionName(c.owner),
-          hint: '병력 ' + c.troops.toLocaleString() + ' · 성벽 ' + c.walls + ' · ' + cd.terrain + (p.troops < c.troops * 0.8 ? ' · <span class="crimson">병력 열세</span>' : ''),
+          hint: '병력 ' + c.troops.toLocaleString() + ' · 성벽 ' + c.walls + ' · ' + cd.terrain +
+            (p.troops < c.troops * 0.8 ? ' · <span class="crimson">병력 열세</span>' : '') +
+            '<br><span class="' + oddsCls + '">예상 승산 약 ' + odds + '%</span>',
           run: function () {
             UI.closeModal();
             if (p.troops < 50) { UI.toast('병력이 부족합니다', 'bad'); return; }
@@ -1099,6 +1165,7 @@
     const aff = E.affection(charId);
     const lv = E.bondLevel(charId);
     const st = s.world.chars[charId];
+    const known = aff >= 20;
     const choices = A.approaches.map(a => ({
       label: a.name, hint: a.hint,
       run: function () { UI.closeModal(); UI.result(A.befriend(charId, a.id)); }
@@ -1119,6 +1186,7 @@
         ['might', 'intel', 'politics', 'charm', 'command'].map(k => '<div><span>' + E.statLabel[k] + '</span><b>' + cd.stats[k] + '</b></div>').join('') +
         '</div>' +
         '<div class="kv small mt10"><span>인연</span><b style="color:' + lv.color + '">' + lv.name + ' · 호감 ' + aff + '</b></div>' +
+        '<div class="kv small"><span>성향</span><b>' + (known ? '그가 좋아하는 화법 — <span class="gold">' + A.prefName(cd) + '</span>' : '<span class="dim">아직 모른다 (호감 20에 드러난다)</span>') + '</b></div>' +
         '<div class="hint">' + lv.perk + '</div>',
       choices: choices,
       actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
@@ -1427,7 +1495,10 @@
     if (s.mode === 'dead') { UI.showDeath(); return; }
     if (s.mode === 'unified') { UI.showVictory(); return; }
     if (UI._eventOpen) return;
-    if (!s.pending.length) { UI.renderAll(); return; }
+    if (!s.pending.length) {
+      if (UI._settlePending) { const st = UI._settlePending; UI._settlePending = null; UI.showSettle(st); }
+      UI.renderAll(); return;
+    }
     const id = s.pending.shift();
     if (id.indexOf('RANDOM:') === 0) {
       UI.showRandomEvent(id.slice(7));
@@ -1905,9 +1976,15 @@
       const results = { win: ['승리', '적군이 무너졌다. 전장에 승리의 북소리가 울린다.'], lose: ['패배', '진형이 무너졌다. 목숨을 건져야 한다.'], draw: ['무승부', '해가 저물어 양군이 물러났다.'], retreat: ['후퇴', '아군을 보존했다. 그러나 물러난 것은 사실이다.'] };
       const r = results[b.result] || ['전투 종료', ''];
       const occupied = b.result === 'win' && b.playerSide === 'atk';
+      const spoilsHtml = b.result === 'win' ? '<div class="battle-spoils">' +
+        (b.spoils ? '<span><i>노획</i><b class="gold">금 +' + b.spoils.toLocaleString() + '</b></span><span><i>군량</i><b class="gold">+' + (b.foodSpoils || 0) + '섬</b></span>' : '') +
+        '<span><i>전공</i><b>+' + (b.meritGain || 0) + '</b></span><span><i>명성</i><b>+' + (b.fameGain || 0) + '</b></span>' +
+        '<span><i>아군 손실</i><b class="crimson">' + (b.playerLoss || 0).toLocaleString() + '명</b></span>' +
+        '<span><i>적군 손실</i><b>' + (b.enemyLoss || 0).toLocaleString() + '명</b></span></div>' :
+        b.result === 'lose' ? '<div class="battle-spoils"><span><i>아군 손실</i><b class="crimson">' + (b.playerLoss || 0).toLocaleString() + '명</b></span><span><i>명성</i><b class="crimson">−3</b></span><span><i>체력</i><b class="crimson">−' + (b.hpLoss || 0) + '</b></span></div>' : '';
       UI.modal({
         title: r[0], eyebrow: '전투', seal: '戰',
-        html: '<p>' + r[1] + '</p><div class="infobox">아군 ' + b.player.troops.toLocaleString() + '명 생존 · 적군 ' + b.enemy.troops.toLocaleString() + '명 생존</div>' +
+        html: '<p>' + r[1] + '</p><div class="infobox">아군 ' + b.player.troops.toLocaleString() + '명 생존 · 적군 ' + b.enemy.troops.toLocaleString() + '명 생존</div>' + spoilsHtml +
           (occupied ? '<p class="jade mt10">' + E.cityDef(b.cityId).name + '의 성문이 열렸다. 이제 이 성은 내 것이다.</p>' : ''),
         actions: [{ label: '돌아간다', cls: 'primary', run: function () { UI.closeModal(); C.close(); if (E.state.mode === 'dead') { UI.showDeath(); return; } if (E.state.mode === 'unified') { UI.showVictory(); return; } UI.show('city'); UI.renderAll(); UI.processPending(); } }]
       });

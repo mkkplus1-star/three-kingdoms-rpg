@@ -296,11 +296,19 @@
     if (success) {
       const gold = E.randInt(80, 200) + Math.round(p.troops * 0.05);
       E.applyEffects({ gold: gold, food: E.randInt(5, 15), infamy: 5, fame: -2, morale: 3 });
-      return res('약탈', '<p>상단을 덮쳤다. 값나가는 비단과 곡식을 실어왔다.</p><p class="dim small">금 +' + gold + ' · 악명 +5 · 명성 -2</p>');
+      return res('약탈', '<p>' + E.pick([
+        '상단을 덮쳤다. 값나가는 비단과 곡식을 실어왔다.',
+        '길목에 나무를 세워 길을 막았다. 상인들은 저항하지 않았다.',
+        '밤에 야영지를 포위했다. 창을 든 사내들이 스스로 짐을 내놓았다.'
+      ]) + '</p><p class="dim small">금 +' + gold + ' · 악명 +5 · 명성 -2</p>');
     }
     p.hp = E.clamp(p.hp - E.randInt(8, 18), 0, p.maxHp);
     E.applyEffects({ troops: -Math.round(p.troops * 0.08), morale: -4 });
-    return res('약탈', '<p>상단에는 호위 무사가 있었다. 싸움 끝에 병사를 잃고 물러났다.</p><p class="dim small">병력 감소 · 체력 감소</p>');
+    return res('약탈', '<p>' + E.pick([
+      '상단에는 호위 무사가 있었다. 싸움 끝에 병사를 잃고 물러났다.',
+      '호위가 허수아비가 아니었다. 칼을 부딪치다 어깨를 베였다.',
+      '산길에서 역습을 당했다. 짐을 버리고 달아났다.'
+    ]) + '</p><p class="dim small">병력 감소 · 체력 감소</p>');
   };
 
   A.swornCandidates = function () {
@@ -418,11 +426,20 @@
     if (E.chance(45 + val * 0.55)) {
       const gold = E.randInt(90, 180);
       E.applyEffects({ gold: gold, fame: 3, merit: 4 });
-      return res('호송 완료', '<p>사흘 밤낮을 걸어 상단을 무사히 국경까지 데려다주었다. 상인은 약속보다 후하게 쳐주었다.</p><p class="dim small">금 +' + gold + ' · 명성 +3</p>');
+      return res('호송 완료', '<p>' + E.pick([
+        '사흘 밤낮을 걸어 상단을 무사히 국경까지 데려다주었다. 상인은 약속보다 후하게 쳐주었다.',
+        '밤새 길을 지켰다. 어둑한 숲에서 들린 발소리는 끝내 다가오지 않았다.',
+        '수레바퀴가 한 번 빠졌지만, 어깨로 밀어 올려 해 지기 전에 성문을 통과했다.',
+        '마지막 고갯길에서 말을 세우고 뒤를 봤다. 아무도 쫓아오지 않았다. 그것이 최고의 칭찬이었다.'
+      ]) + '</p><p class="dim small">금 +' + gold + ' · 명성 +3</p>');
     }
     p.hp = E.clamp(p.hp - E.randInt(6, 16), 0, p.maxHp);
     E.applyEffects({ gold: 40, fame: 1 });
-    return res('호송', '<p>길에서 습격을 받았다. 상단의 절반을 잃었지만, 끝까지 버텼다. 상인은 그래도 고맙다 했다.</p><p class="dim small">금 +40 · 체력 감소</p>');
+    return res('호송', '<p>' + E.pick([
+      '길에서 습격을 받았다. 상단의 절반을 잃었지만, 끝까지 버텼다. 상인은 그래도 고맙다 했다.',
+      '강도를 만나 수레 하나를 내주었다. 상인은 말없이 남은 짐을 다시 묶었다.',
+      '말이 다리를 저는 바람에 하루를 늦었다. 값을 깎였지만 목숨은 모두 건졌다.'
+    ]) + '</p><p class="dim small">금 +40 · 체력 감소</p>');
   };
 
   A.questSpy = function () {
@@ -455,11 +472,20 @@
     p.hp = E.clamp(p.hp - E.randInt(6, 13), 0, p.maxHp);
     const label = E.statLabel[stat];
     E.log('수련했다. ' + label + (gain ? ' +1' : '은 늘지 않았다'), gain ? 'good' : 'normal');
-    return res('수련', '<p>' + {
-      might: '목검을 만 번 휘둘렀다. 손바닥에 물집이 잡히고, 다시 터졌다.',
-      command: '병사들을 세워두고 진형을 바꿔보았다. 소리가 하나가 될 때까지.',
-      intel: '병서를 밤새 읽었다. 글자들이 눈앞에서 진형으로 변했다.'
-    }[stat] + '</p><p class="dim small">' + label + (gain ? ' +1' : ' 변화 없음') + ' · 체력 소모</p>');
+    return res('수련', '<p>' + E.pick({
+      might: ['목검을 만 번 휘둘렀다. 손바닥에 물집이 잡히고, 다시 터졌다.',
+        '빈터의 허수아비가 반나절 만에 갈가리 찢겼다. 팔이 떨렸다.',
+        '창을 메고 성벽을 서른 번 올랐다. 숨이 턱까지 차올랐다.',
+        '비 오는 날에도 마당을 쓸었다. 칼은 손에서 미끄러졌다.'],
+      command: ['병사들을 세워두고 진형을 바꿔보았다. 소리가 하나가 될 때까지.',
+        '북소리에 맞춰 발을 맞췄다. 스무 걸음에 한 번씩 틀렸다.',
+        '훈련장 끝까지 군기를 세워두고 이름을 하나씩 불렀다.',
+        '진형을 네 번 바꿨다. 마지막에는 소리가 하나였다.'],
+      intel: ['병서를 밤새 읽었다. 글자들이 눈앞에서 진형으로 변했다.',
+        '지도에 산과 물을 옮겨 그렸다. 길이 보이기 시작했다.',
+        '옛 전투의 기록을 베끼며 왜 졌는지 생각했다.',
+        '등불을 돋우고 손자(孫子)를 세 번째 읽었다. 이제야 한 줄이 보인다.']
+    }[stat]) + '</p><p class="dim small">' + label + (gain ? ' +1' : ' 변화 없음') + ' · 체력 소모</p>');
   };
 
   A.drillTroops = function () {
@@ -896,6 +922,7 @@
     { id: 'ye', name: '예를 갖춘다', hint: '공손함과 인덕으로 다가간다' }
   ];
   const APPRO_NAME = { ui: '의', ji: '지략', mu: '무용', li: '실리', ye: '예' };
+  A.prefName = function (cd) { return APPRO_NAME[A.prefOf(cd)]; };
 
   function bondHtml(cd, charId, before) {
     const aff = E.affection(charId);

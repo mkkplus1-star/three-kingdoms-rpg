@@ -811,3 +811,67 @@ button.city-card{width:100%;text-align:left;display:block}
   .city-wrap .places .place .ptxt span{display:none}
   .city-wrap .place-foot{display:none}
 }
+
+/* ============================================================
+   손맛 · 정산 피드백 (2026 2차 개편)
+   ============================================================ */
+
+/* 자원 변화: 칸이 튀고 증감분이 잠깐 떠오른다 */
+.hud-res .res{position:relative;transition:color .2s ease}
+.hud-res .res.up b{color:var(--jade)}
+.hud-res .res.down b{color:#e07a72}
+.hud-res .res.up{animation:resUp .5s ease}
+.hud-res .res.down{animation:resDown .5s ease}
+@keyframes resUp{0%{transform:translateY(0)}35%{transform:translateY(-2px)}100%{transform:translateY(0)}}
+@keyframes resDown{0%{transform:translateY(0)}35%{transform:translateY(2px)}100%{transform:translateY(0)}}
+.hud-res .res .d{
+  position:absolute;left:1px;top:-11px;font-style:normal;font-size:.62rem;font-weight:700;
+  background:rgba(10,8,6,.9);border-radius:3px;padding:0 3px;line-height:1.5;
+  letter-spacing:-.01em;white-space:nowrap;pointer-events:none;
+  animation:resFloat 1.5s ease forwards;
+}
+.hud-res .res .d.up{color:#8fd0ae}
+.hud-res .res .d.down{color:#e88f86}
+@keyframes resFloat{0%{opacity:0;transform:translateY(4px)}18%{opacity:1;transform:translateY(0)}70%{opacity:1}100%{opacity:0;transform:translateY(-9px)}}
+.meter.hp.hp-up b{color:var(--jade)}
+.meter.hp.hp-down b{color:#e07a72}
+
+/* 달이 바뀌면 내려오는 정산 띠 */
+.settle-strip{
+  position:fixed;left:50%;top:76px;transform:translateX(-50%);
+  z-index:95;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
+  max-width:min(94vw,760px);
+  padding:8px 14px;border-radius:6px;
+  background:linear-gradient(180deg,rgba(38,30,21,.97),rgba(24,19,13,.97));
+  border:1px solid rgba(216,178,94,.28);
+  box-shadow:0 14px 34px -18px #000,0 0 0 1px rgba(0,0,0,.4) inset;
+  animation:settleIn .45s cubic-bezier(.2,.9,.3,1);
+  pointer-events:none;
+}
+.settle-strip.out{animation:settleOut .65s ease forwards}
+@keyframes settleIn{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes settleOut{to{opacity:0;transform:translate(-50%,-10px)}}
+.settle-strip .ss-k{font-size:.7rem;letter-spacing:.22em;color:var(--gold-dim);white-space:nowrap}
+.settle-strip .ss-item{display:inline-flex;align-items:baseline;gap:4px;font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums}
+.settle-strip .ss-item i{font-style:normal;font-size:.62rem;color:var(--gold-dim);border:1px solid var(--line-soft);border-radius:3px;padding:0 3px}
+.settle-strip .ss-item.up{color:#9ed3b6}
+.settle-strip .ss-item.down{color:#e2918a}
+.settle-strip .ss-sub{font-size:.66rem;color:var(--paper-dim);white-space:nowrap}
+@media (max-width:520px){
+  .settle-strip{top:auto;bottom:calc(74px + env(safe-area-inset-bottom));gap:8px;padding:7px 11px}
+  .settle-strip .ss-sub{display:none}
+}
+
+/* 전투 결과 카드의 노획 · 전공 요약 */
+.battle-spoils{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;
+  margin-top:10px;padding:9px 10px;border-radius:5px;
+  border:1px solid rgba(216,178,94,.2);background:rgba(216,178,94,.05);
+}
+.battle-spoils span{display:flex;flex-direction:column;gap:1px}
+.battle-spoils i{font-style:normal;font-size:.62rem;letter-spacing:.12em;color:var(--gold-dim)}
+.battle-spoils b{font-size:.9rem;font-variant-numeric:tabular-nums}
+
+/* 행동력이 없을 때: 누를 수 없는 행동은 흐리게, 문구도 바뀐다 */
+.action.noap{opacity:.45;filter:saturate(.6)}
+.action.noap .acost{color:var(--paper-dim)}

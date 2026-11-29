@@ -205,6 +205,9 @@
       const spoils = Math.round((b.enemy.startTroops - b.enemy.troops) * 0.06) + E.randInt(50, 200);
       p.gold += spoils;
       p.food += Math.round(spoils / 8);
+      b.spoils = spoils; b.foodSpoils = Math.round(spoils / 8); b.fameGain = 6; b.meritGain = 12;
+      b.playerLoss = Math.max(0, b.player.startTroops - b.player.troops);
+      b.enemyLoss = Math.max(0, b.enemy.startTroops - b.enemy.troops);
       if (b.playerSide === 'atk') {
         // 성 점령
         E.setOwner(b.cityId, p.factionId || 'neutral');
@@ -231,7 +234,9 @@
     } else if (result === 'lose') {
       C.blog('진형이 무너졌다. 패배다...', 'bad');
       p.fame = E.clamp(p.fame - 3, 0, 100);
-      p.hp = E.clamp(p.hp - E.randInt(8, 20), 0, p.maxHp);
+      b.playerLoss = Math.max(0, b.player.startTroops - b.player.troops);
+      b.hpLoss = E.randInt(8, 20);
+      p.hp = E.clamp(p.hp - b.hpLoss, 0, p.maxHp);
       p.injury = 2;
       E.log('전투에서 패했다. 몸과 마음이 모두 상했다.', 'bad');
       if (p.hp <= 0) { E.die('전사'); }
