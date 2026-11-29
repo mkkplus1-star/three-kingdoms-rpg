@@ -6,7 +6,7 @@
   const D = global.DATA, E = global.E, C = global.C, A = global.A;
   const UI = {};
   UI.screen = 'title';
-  UI.place = 'office';
+  UI.place = 'court';
   UI.tab = 'overview';
   UI.mapSel = null;
   UI.busy = false;
@@ -117,6 +117,18 @@
     const apEl = $('#hud-ap');
     apEl.innerHTML = '행동 <b>' + s.ap + '</b>/' + (p.apMax || 3);
     apEl.classList.toggle('empty', s.ap === 0);
+    const fEl = $('#hud-focus');
+    if (fEl) {
+      const st = E.focusState();
+      const cur = st.current ? E.focusDef(st.current) : null;
+      if (cur) {
+        fEl.innerHTML = '중점 <b>' + E.focusProgressPct() + '%</b>';
+        fEl.title = cur.name + ' 진행 중 — 눌러서 천하 정세 보기';
+      } else {
+        fEl.innerHTML = '중점 <b>' + st.points + '</b>';
+        fEl.title = '중점 포인트 ' + st.points + ' — 눌러서 천하 정세 보기';
+      }
+    }
     $('#hud-title').textContent = E.rankName();
     $('#hud-name').textContent = p.name;
     const goldEl = $('#res-gold'); goldEl.textContent = Math.round(p.gold).toLocaleString();
@@ -162,7 +174,7 @@
       '<button class="btn ' + (hasSave ? '' : 'primary') + '" data-act="newgame">새 게임 시작</button>' +
       '<button class="btn ghost small" data-act="intro">게임 소개 · 조작법</button>' +
       '</div>' +
-      '<div class="title-foot">ver 1.0 · 저장은 브라우저에 남습니다</div>' +
+      '<div class="title-foot">ver 2.0 · 전략 중점 · 인연 · 수시 이벤트 · 저장은 브라우저에 남습니다</div>' +
       '</div>' +
       '<div class="title-art">' + UI.titleArt() + '</div>' +
       '</div>';
@@ -238,10 +250,11 @@
       title: '이 게임에 대하여',
       eyebrow: '三國志 · 將帥列傳',
       html: '<p>184년, 황건적의 난. 너는 이름 없는 한 사람으로 시작한다. 매달 세 번의 행동으로 살아남아야 한다.</p>' +
-        '<p><b class="gold">할 수 있는 것</b><br>· 도시를 돌며 관아·주점·훈련장·시장·저택·성문에서 행동한다.<br>· 세력에 들어가 장수가 되고, 공적을 쌓아 승진한다. 태수와 군주가 될 수도 있다.<br>· 전투와 일기토로 성을 빼앗고, 다른 세력과 동맹·이간질을 한다.<br>· 70여 명의 삼국지 인물과 인연을 맺고, 사랑하고, 아이를 낳는다.<br>· 죽으면 자녀가 가문을 잇는다.</p>' +
-        '<p><b class="gold">시작 방식</b><br>· <b>나만의 장수</b>: 출신과 능력치를 직접 만든다.<br>· <b>실존 인물</b>: 조조·유비·관우·여포·손견·동탁·원소 등으로 그 시대에 시작한다.</p>' +
-        '<p><b class="gold">주의</b><br>자금·군량·병력·사기·체력·수명이 모두 빡빡하다. 무리한 전투와 모반은 죽음을 부른다. 선택은 되돌릴 수 없다.</p>' +
-        '<p class="dim small">단축키: 1~6 장소 이동 · M 지도 · C 인물 · Space 다음 달</p>',
+        '<p><b class="gold">다섯 개의 문</b><br>· <b>내정</b>: 임무 · 등용 · 출세 · 통치 · 외교<br>· <b>군비</b>: 수련 · 모병 · 부대 훈련 · 일기토 · 무예 시합<br>· <b>인연</b>: 인연 맺기 · 이름난 인물 찾아가기 · 의뢰 · 신분<br>· <b>생활</b>: 군량 · 병기 · 교역 · 가족 · 휴식<br>· <b>출정</b>: 출진 · 이동 · 자객 · 천하 정세</p>' +
+        '<p><b class="gold">천하 정세와 전략 중점</b><br>· 세력 판도·안정도·민심·국방력 게이지를 보며 큰 그림을 그린다.<br>· <b>전략 중점</b>을 세우면 매달 조금씩 이루어지고, 완료하면 병력·재정·전투에 영구한 힘이 붙는다.</p>' +
+        '<p><b class="gold">인연</b><br>· 조조·유비·관우·제갈량·주유 등 실존 인물을 만나 호감을 쌓으면 <b>알음 → 친우 → 막역지우 → 생사지교</b>로 깊어진다.<br>· 인연이 깊으면 원조(병력·금·군량)와 지원군, 전용 이벤트가 따라온다. 그가 좋아하는 화법을 골라야 한다.</p>' +
+        '<p><b class="gold">주의</b><br>무리한 전투와 모반은 여전히 위험하다. 그러나 초반의 자금·군량·체력은 넉넉해졌고, 포로와 부상의 위험도 낮아졌다.</p>' +
+        '<p class="dim small">단축키: 1~5 허브 이동 · T 천하 정세 · M 지도 · C 인물 · Space 다음 달</p>',
       actions: [{ label: '알겠다', cls: 'primary', run: function () { UI.closeModal(); } }]
     });
   };
@@ -402,7 +415,7 @@
         if (!c.presetId) return;
         UI.sfx('gong');
         E.newGame({ preset: c.presetId });
-        UI.show('city'); UI.place = 'office'; UI.renderAll();
+        UI.show('city'); UI.place = 'court'; UI.renderAll();
         setTimeout(function () { UI.processPending(); }, 300);
         return;
       }
@@ -412,7 +425,7 @@
         UI.sfx('gong');
         E.newGame({ name: c.name, gender: c.gender, age: c.age, originId: c.origin, stats: c.stats, city: c.city });
         UI.show('city');
-        UI.place = 'office';
+        UI.place = 'court';
         UI.renderAll();
         setTimeout(function () { UI.processPending(); }, 250);
       }
@@ -420,41 +433,44 @@
   };
 
   /* ---------------- 도시 화면 ---------------- */
+  /* ---------------- 도시 화면 ---------------- */
   UI.renderCity = function () {
     const s = E.state, p = s.player;
     const city = E.city(p.cityId);
     const cd = E.cityDef(p.cityId);
     const place = D.places.find(x => x.id === UI.place) || D.places[0];
     const npcs = E.npcAt(p.cityId);
-    const ownerF = D.factions[city.owner];
-    const news = s.world.news.slice(0, 3);
+    const ownerF = D.factions[city.owner] || D.factions.neutral;
+    const news = s.world.news.slice(0, 2);
 
     $('#screen-city').innerHTML =
       '<div class="city-wrap">' +
       '<aside class="places">' + D.places.map(pl =>
         '<button class="place' + (pl.id === UI.place ? ' sel' : '') + '" data-place="' + pl.id + '">' +
-        '<span class="picon">' + pl.icon + '</span><span class="ptxt"><b>' + pl.name + '</b><span>' + pl.sub + '</span></span></button>').join('') + '</aside>' +
+        '<span class="picon">' + pl.icon + '</span><span class="ptxt"><b>' + pl.name + '</b><span>' + pl.sub + '</span></span></button>').join('') +
+      '<div class="place-foot">단축키 1~5</div></aside>' +
       '<section class="scene"><span class="scene-mark">' + cd.hanja + '</span>' +
-      '<div class="scene-head"><div><h2>' + cd.name + ' · ' + place.name + '</h2><div class="sub">' + place.sub + ' · ' + E.eraString(s) + '</div></div>' +
+      '<div class="scene-head"><div><h2>' + cd.name + ' · ' + place.name + '</h2><div class="sub">' + place.sub + ' · ' + E.eraString(s) + ' · ' + E.factionName(city.owner) + '</div></div>' +
       '<div class="flex gap6"><button class="btn small" data-act="advance">한 달 보내기 ▸</button></div></div>' +
+      '<div class="city-stats">' +
+      '<span><i>兵</i><b>' + city.troops.toLocaleString() + '</b></span>' +
+      '<span><i>壁</i><b>' + city.walls + '</b></span>' +
+      '<span><i>心</i><b>' + city.order + '</b></span>' +
+      '<span><i>治</i><b>' + city.dev + '</b></span>' +
+      '<span><i>産</i><b>' + cd.specialty + '</b></span>' +
+      '<span><i>米</i><b>' + E.foodPrice(p.cityId) + '금</b></span>' +
+      '</div>' +
       '<div class="scene-body">' + UI.placeContent(place.id, cd, city, npcs) + '</div>' +
       '</section>' +
       '<aside class="city-side">' +
       UI.adviceCard() +
-      '<div class="city-card"><h3>도시 <span class="owner" style="color:' + (ownerF ? ownerF.color : '#999') + '">' + E.factionName(city.owner) + '</span></h3>' +
-      '<div class="kv"><span>병력</span><b>' + city.troops.toLocaleString() + '</b></div>' +
-      '<div class="kv"><span>성벽</span><b>' + city.walls + '</b></div>' +
-      '<div class="kv"><span>민심</span><b>' + city.order + '</b></div>' +
-      '<div class="kv"><span>발전</span><b>' + city.dev + '</b></div>' +
-      '<div class="kv small"><span>특산</span><b>' + cd.specialty + '</b></div>' +
-      '<div class="divider"></div>' +
-      '<div class="kv small"><span>쌀 1섬</span><b>' + E.foodPrice(p.cityId) + '금</b></div>' +
-      '</div>' +
+      UI.strategyCard() +
       '<div class="city-card"><h3>이곳의 인물 <span class="owner">' + npcs.length + '명</span></h3><div class="npc-list">' +
-      (npcs.length ? npcs.slice(0, 8).map(c => {
+      (npcs.length ? npcs.slice(0, 5).map(c => {
         const aff = E.affection(c.id);
+        const lv = E.bondLevel(c.id);
         const isSpouse = p.spouseId === c.id;
-        return '<button class="npc" data-npc="' + c.id + '"><span class="nava">' + esc(c.name.slice(0, 1)) + '</span><span class="ninfo"><span class="nname">' + c.name + (isSpouse ? ' ♡' : '') + '</span><span class="nrole">' + (c.title || '') + ' · ' + E.factionName(s.world.chars[c.id].faction) + '</span></span><span class="aff">' + (aff > 0 ? '+' + aff : aff) + '</span></button>';
+        return '<button class="npc" data-npc="' + c.id + '"><span class="nava">' + esc(c.name.slice(0, 1)) + '</span><span class="ninfo"><span class="nname">' + c.name + (isSpouse ? ' ♡' : '') + '</span><span class="nrole">' + (c.title || '') + ' · ' + E.factionName(s.world.chars[c.id].faction) + '</span></span><span class="aff" style="color:' + lv.color + '">' + lv.name + '</span></button>';
       }).join('') : '<div class="empty-note">아는 얼굴이 없다</div>') +
       '</div></div>' +
       '<div class="city-card"><h3>세상의 소식</h3>' +
@@ -464,11 +480,29 @@
     UI.bindCity();
   };
 
+  /* 사이드바의 천하 정세 요약 (HOI 패널로 이어지는 입구) */
+  UI.strategyCard = function () {
+    const s = E.state, p = s.player;
+    const fid = E.homeFaction();
+    const fs = E.factionStats(fid);
+    const st = E.focusState();
+    const cur = st.current ? E.focusDef(st.current) : null;
+    const gauge = (label, v, cls) => '<div class="mini-gauge ' + (cls || '') + '"><span>' + label + '</span><div class="bar"><i style="width:' + E.clamp(v, 0, 100) + '%"></i></div><b>' + v + '</b></div>';
+    return '<button class="city-card hoi-mini" data-open-strategy="1">' +
+      '<h3>천하 정세 <span class="owner">' + E.factionName(fid) + '</span></h3>' +
+      gauge('안정', fs.stability, 'st') +
+      gauge('민심', fs.order, 'or') +
+      gauge('국방', fs.defense, 'df') +
+      '<div class="mini-focus">' + (cur ? '중점 「' + cur.name + '」 <b>' + E.focusProgressPct() + '%</b>' : '중점 포인트 <b>' + st.points + '</b> · 다음 수를 세워라') + '</div>' +
+      '<div class="mini-more">전략 중점 펼치기 ▸</div>' +
+      '</button>';
+  };
+
   UI.adviceCard = function () {
     const s = E.state, p = s.player, city = E.city(p.cityId);
     const tips = [];
     if (s.ap <= 0) tips.push('이번 달 행동을 다 썼다. <b class="gold">한 달 보내기</b>로 다음 달을 맞아라.');
-    if (!p.factionId) tips.push('아직 세력이 없다. <b>관아 → 세력에 몸을 담는다</b>로 군관이 되면 병력을 얻는다.');
+    if (!p.factionId) tips.push('아직 세력이 없다. <b>내정 → 세력에 몸을 담는다</b>로 군관이 되면 병력을 얻는다.');
     if (p.factionId && p.path === 'officer') {
       const next = D.ranks[p.rankLevel + 1];
       if (next) {
@@ -477,90 +511,83 @@
       }
       if (A.canGovern()) tips.push('<b class="gold">태수를 청할 수 있다.</b> 성 하나를 다스리면 세금과 군량이 들어온다.');
     }
-    if (p.troops > 0 && p.food < Math.ceil(p.troops / 100) * 3) tips.push('군량이 ' + Math.round(p.food) + '섬뿐이다. 병력 ' + p.troops + '명은 매달 ' + Math.ceil(p.troops / 100) + '섬을 먹는다.');
+    const st = E.focusState();
+    if (!st.current) tips.push('전략 중점을 세워라. <b>천하</b>에서 큰 그림을 고르면 매달 조금씩 이루어진다.');
+    const ally = D.legends.find(id => E.affection(id) >= 70 && s.world.chars[id] && s.world.chars[id].alive);
+    if (ally) {
+      const c = D.chars.find(x => x.id === ally);
+      tips.push(c.name + '과(와)는 막역지우. <b>인연 → 인연을 맺는다</b>에서 원조를 청할 수 있다.');
+    }
+    if (p.troops > 0 && p.food < Math.ceil(p.troops / 200) * 3) tips.push('군량이 ' + Math.round(p.food) + '섬뿐이다. 병력 ' + p.troops + '명은 매달 ' + Math.ceil(p.troops / 200) + '섬을 먹는다.');
     if (p.gold < 100) tips.push('자금이 바닥나고 있다. 임무·의뢰·교역으로 돈을 만들어라.');
-    if (p.hp < 45) tips.push('몸이 상했다. <b>저택 → 푹 쉰다</b>로 체력을 회복해라.');
+    if (p.hp < 45) tips.push('몸이 상했다. <b>생활 → 푹 쉰다</b>로 체력을 회복해라.');
     if (!p.spouseId) {
       const crush = D.chars.find(c => c.romance && E.state.world.chars[c.id].alive && E.affection(c.id) >= 40);
-      if (crush) tips.push(crush.name + '에게 청혼할 수 있다. <b>저택 → 청혼한다</b>.');
-      else tips.push('인연을 쌓아라. 주점의 술자리와 선물로 호감도를 올릴 수 있다.');
+      if (crush) tips.push(crush.name + '에게 청혼할 수 있다. <b>생활 → 가족</b>.');
     }
     if (city.order < 35) tips.push('이 성의 민심이 나쁘다. 반란과 배신이 일어나기 쉽다.');
     if (!tips.length) tips.push('준비는 되었다. 무엇을 할지 결정하라.');
-    return '<div class="city-card advice"><h3>조언 <span class="owner">' + (p.name) + '</span></h3>' +
+    return '<div class="city-card advice"><h3>조언 <span class="owner">' + esc(p.name) + '</span></h3>' +
       tips.slice(0, 3).map(t => '<div class="tip">' + t + '</div>').join('') + '</div>';
   };
 
+  /* ---------------- 5개 허브의 행동 목록 ---------------- */
   UI.placeContent = function (placeId, cd, city, npcs) {
     const s = E.state, p = s.player;
-    const head = {
-      office: '<p class="narr">' + cd.desc + '</p><p class="narr dim">관아의 마루는 낡았지만 아직 위엄이 남아 있다. 서기가 붓을 들고 나를 본다.</p>',
-      tavern: '<p class="narr">술과 기름 냄새, 웃음소리와 욕설이 뒤섞인다. 세상의 절반은 이곳에서 결정되고, 나머지 절반은 이곳에서 잊힌다.</p>',
-      drill: '<p class="narr">모래바닥에 땀이 배어 있다. 창을 든 병사들의 그림자가 길게 늘어진다.</p>',
-      market: '<p class="narr">좌판이 끝없이 이어진다. 곡식, 비단, 말, 그리고 사람의 목숨까지 값이 매겨진다.</p>',
-      home: '<p class="narr">문을 닫으면 세상이 조금 멀어진다. 등불 하나, 밥 한 그릇. 이것이 집이다.</p>',
-      gate: '<p class="narr">성문은 두껍고 못은 녹슬었다. 이 문을 나서면 다른 세상이 있다.</p>'
-    }[placeId] || '';
-    let body = '<div class="scene-actions">';
+    const hub = D.places.find(x => x.id === placeId) || D.places[0];
+    const head = '<p class="narr">' + cd.desc + '</p><p class="narr dim">' + hub.flavor + '</p>';
+    const act = (id, name, desc, cost, risk) =>
+      '<button class="action" data-a="' + id + '"><span class="atxt"><b>' + name + '</b><span>' + desc + '</span></span><span class="acost' + (risk ? ' risk' : '') + '">' + cost + '</span></button>';
+    let main = '', more = '';
 
-    const act = (id, name, desc, cost, extra, risk) =>
-      '<button class="action" data-a="' + id + '"' + (extra ? ' ' + extra : '') + '><span class="atxt"><b>' + name + '</b><span>' + desc + '</span></span><span class="acost' + (risk ? ' risk' : '') + '">' + cost + '</span></button>';
-
-    if (placeId === 'office') {
-      if (!p.factionId) body += act('join', '세력에 몸을 담는다', '군관으로 입문해 병력을 받는다', '행동 1');
-      body += act('mission', '임무를 수행한다', '세력의 명을 받아 공적을 쌓는다', '행동 1');
-      body += act('promote', '승진을 청한다', '공적과 명성으로 관직을 올린다', '행동 1');
-      if (A.canGovern()) body += act('request_govern', '태수를 청한다', '성 하나를 맡아 다스린다', '행동 1');
-      body += act('recruit', '인재를 등용한다', '이 도시에 있는 인물을 내 편으로', '행동 1');
-      if (p.path === 'governor' || p.path === 'lord') body += act('govern', '도시를 다스린다', '세금·군량·성벽·민심 정책', '행동 1');
-      if (p.factionId && p.path !== 'lord') body += act('rebel', '모반을 준비한다', '성과 병력을 쥐고 군주가 된다 (위험)', '행동 1 · 위험', '', 'risk');
-      if (p.path === 'officer' || p.path === 'governor' || p.path === 'lord') body += act('diplomacy', '사신을 보낸다', '동맹 · 정전 · 이간 · 첩보', '행동 1');
-      body += act('scout', '도시 사정을 살핀다', '병력·민심·주변 정세', '무료');
-    } else if (placeId === 'tavern') {
-      body += act('rumors', '정보를 수집한다', '주변 정세와 인물의 소재 (금 10)', '행동 1 · 10금');
-      body += act('drink', '술자리를 갖는다', '이곳의 인물과 친해진다 (금 30)', '행동 1 · 30금');
-      body += act('quest', '의뢰를 받는다', '토벌 · 호송 · 밀정', '행동 1');
-      body += act('hire', '용병을 고용한다', '금으로 병력을 즉시 확보', '행동 1 · 금');
-      if (p.path !== 'merchant') body += act('path_merchant', '상단을 연다', '상인의 길 — 교역과 정치 (400금)', '행동 1 · 400금');
-      if (p.path !== 'knight') body += act('path_knight', '협객의 길을 걷는다', '이름과 의리로 사는 길', '행동 1');
-      if (p.path !== 'bandit' && p.troops >= 100) body += act('path_bandit', '산채를 세운다', '도적의 길 — 약탈과 악명', '행동 1 · 위험', '', 'risk');
-      if (p.path === 'bandit') body += act('raid', '길을 털어 군량을 얻는다', '상단을 습격한다 (악명 상승)', '행동 1 · 위험', '', 'risk');
-      body += act('intel', '소문을 듣는다', '세상 돌아가는 이야기', '무료');
-    } else if (placeId === 'drill') {
-      body += act('train_might', '무예를 수련한다', '무력 상승 (체력 소모)', '행동 1');
-      body += act('train_command', '통솔을 익힌다', '통솔 상승 (체력 소모)', '행동 1');
-      body += act('train_intel', '병서를 읽는다', '지력 상승 (체력 소모)', '행동 1');
-      body += act('drill', '부대를 훈련한다', '사기 상승 (병량 5)', '행동 1');
-      body += act('duel_practice', '일기토를 연습한다', '교관과 겨룬다', '행동 1');
-      body += act('recruit_troops', '병사를 모집한다', '명성만큼 병력을 늘린다', '행동 1 · 금');
-      body += act('tournament', '무예 시합에 나간다', '명성과 상금 (참가비 50)', '행동 1 · 50금');
-    } else if (placeId === 'market') {
-      body += act('buy_food', '군량을 산다', '쌀 1섬 ' + E.foodPrice(p.cityId) + '금', '금');
-      body += act('sell_food', '군량을 판다', '곡식을 팔아 금으로', '무료');
-      body += act('buy_horse', '군마를 들인다', '기병 전력 강화 · ' + E.horsePrice(p.cityId) + '금', '금');
-      body += act('buy_bow', '궁병을 양성한다', '궁병 전력 강화 · 80금', '80금');
-      body += act('buy_item', '병기를 산다', '무기 · 갑주 · 서적 · 명마', '금');
-      body += act('trade', '특산품을 교역한다', cd.specialty + '을(를) 싸게 사서 비싸게 판다', '금');
-      body += act('prices', '시세를 살핀다', '각지의 물가', '무료');
-    } else if (placeId === 'home') {
-      body += act('rest', '푹 쉰다', '체력 회복 · 부상 회복', '행동 1');
-      body += act('family', '가족과 시간을 보낸다', '체력·사기 회복', '행동 1');
-      if (p.children.length) body += act('educate', '자녀를 가르친다', '자녀의 능력치를 키운다', '행동 1 · 30금');
-      if (!p.spouseId) body += act('propose', '청혼한다', '호감도 40 이상 · 200금', '행동 1 · 200금');
-      if (A.swornCandidates().length) body += act('swear', '의형제를 맺는다', '호감 60 이상의 사내와 의를 맺는다', '행동 1 · 50금');
-      body += act('household', '집안을 살핀다', '가족과 인연의 기록', '무료');
+    if (placeId === 'court') {
+      if (!p.factionId) main += act('join', '세력에 몸을 담는다', '군관으로 입문해 병력과 봉급을 얻는다', '행동 1');
+      if (p.factionId && (p.path === 'officer' || p.path === 'governor')) main += act('mission', '임무를 수행한다', '세력의 명을 받아 공적과 상금을 쌓는다', '행동 1');
+      main += act('recruit', '인재를 등용한다', '이 도시의 인물을 내 편으로', '행동 1');
+      if (p.path === 'officer') main += act('career', '출세를 도모한다', '승진 청하기 · 태수 청하기', '행동 1');
+      if (p.path === 'governor' || p.path === 'lord') main += act('govern', '도시를 다스린다', '세금 · 군량 · 성벽 · 민심', '행동 1');
+      if (p.factionId) main += act('diplomacy', '사신을 보낸다', '동맹 · 정전 · 이간 · 첩보', '행동 1');
+      more += act('focus_work', '중점에 매진한다', '진행 중인 중점을 앞당기거나 포인트를 모은다', '행동 1');
+      more += act('scout', '도시 사정을 살핀다', '병력 · 민심 · 주변 정세', '무료');
+      if (p.factionId && p.path !== 'lord') more += act('rebel', '모반을 준비한다', '성과 병력을 쥐고 군주가 된다', '행동 1 · 위험', 'risk');
+    } else if (placeId === 'army') {
+      main += act('train', '수련한다', '무력 · 통솔 · 지력 중 하나를 단련', '행동 1');
+      main += act('recruit_troops', '병사를 모집한다', '명성만큼 병력을 늘린다 (4금/명)', '행동 1 · 금');
+      main += act('drill', '부대를 훈련한다', '사기 상승 (병량 5)', '행동 1');
+      main += act('duel_practice', '일기토를 익힌다', '교관과 겨루어 무력을 단련', '행동 1');
+      main += act('tournament', '무예 시합에 나간다', '명성과 상금 (참가비 50)', '행동 1 · 50금');
+      more += act('hire', '용병을 고용한다', '금으로 병력을 즉시 확보', '행동 1 · 금');
+    } else if (placeId === 'social') {
+      main += act('befriend', '인연을 맺는다', '이 도시의 인물과 가까워진다', '행동 1');
+      main += act('legend', '이름난 인물을 찾아간다', '조조 · 유비 · 관우 · 제갈량 …', '행동 1');
+      main += act('quest', '의뢰를 받는다', '토벌 · 호송 · 밀정', '행동 1');
+      main += act('rumors', '정보를 수집한다', '주변 정세와 인물의 소재 (금 10)', '행동 1 · 10금');
+      main += act('paths', '신분을 정한다', '상인 · 협객 · 산적의 길', '행동 1');
+      more += act('intel', '소식을 듣는다', '세상 돌아가는 이야기', '무료');
+      if (p.path === 'bandit') more += act('raid', '길을 털어 군량을 얻는다', '상단을 습격한다 (악명 상승)', '행동 1 · 위험', 'risk');
+    } else if (placeId === 'life') {
+      main += act('food', '군량을 사고판다', '쌀 1섬 ' + E.foodPrice(p.cityId) + '금', '금');
+      main += act('buy_item', '병기를 산다', '무기 · 갑주 · 서적 · 명마', '금');
+      main += act('trade', '특산품을 교역한다', cd.specialty + '을(를) 싸게 사서 비싸게 판다', '금');
+      main += act('family', '가족을 돌본다', '휴식 · 자녀 교육 · 청혼 · 의형제', '행동 1');
+      main += act('rest', '푹 쉰다', '체력 회복 · 부상 회복', '행동 1');
+      more += act('prices', '시세를 살핀다', '각지의 물가', '무료');
+      more += act('household', '집안을 살핀다', '가족과 인연의 기록', '무료');
     } else if (placeId === 'gate') {
-      body += act('attack', '출진한다', '인접한 적 도시를 공격', '행동 1 · 위험', '', 'risk');
-      body += act('travel', '다른 도시로 간다', '인접 도시로 이동', '행동 1 · 금');
-      body += act('assassinate', '자객을 보낸다', '이 도시의 인물을 암살 (위험)', '행동 1 · 위험', '', 'risk');
-      if (p.factionId) body += act('desert', '세력을 떠난다', '관직을 버리고 유랑한다', '무료');
-      body += act('ap', '이번 달 남은 행동을 확인한다', '행동력 ' + s.ap + '/' + (p.apMax || 3), '무료');
+      main += act('attack', '출진한다', '인접한 적 도시를 공격', '행동 1 · 위험', 'risk');
+      main += act('travel', '다른 도시로 간다', '인접 도시로 이동', '행동 1 · 금');
+      main += act('strategy', '천하 정세를 본다', '세력 판도 · 전략 중점', '무료');
+      more += act('assassinate', '자객을 보낸다', '이 도시의 인물을 암살', '행동 1 · 위험', 'risk');
+      if (p.factionId) more += act('desert', '세력을 떠난다', '관직을 버리고 유랑한다', '무료');
+      more += act('ap', '남은 행동을 확인한다', '행동력 ' + s.ap + '/' + (p.apMax || 3), '무료');
     }
-    body += '</div>';
+
+    const moreHtml = more ? '<details class="more-acts"><summary>그 밖의 일 <span>' + (more.match(/data-a=/g) || []).length + '</span></summary><div class="scene-actions">' + more + '</div></details>' : '';
     const flavors = D.placeFlavor[placeId] || [];
     const idx = Math.abs((s.year * 12 + s.month + placeId.length + p.cityId.length) % Math.max(1, flavors.length));
     const flavor = flavors.length ? flavors[idx] : '';
-    return '<div class="scene-body-inner">' + head + body +
+    return '<div class="scene-body-inner">' + head +
+      '<div class="scene-actions">' + main + '</div>' + moreHtml +
       '<div class="scene-flavor">' + (flavor ? '— ' + esc(flavor) + ' —' : '') + '</div>' +
       '<div class="scene-hint">행동력 ' + s.ap + '/' + (p.apMax || 3) + ' · 남은 행동이 없으면 <b>한 달 보내기</b></div>' +
       '</div>';
@@ -574,10 +601,12 @@
       UI.sfx('open'); UI.showCharDetail(b.dataset.npc);
     }));
     $$('#screen-city [data-act="advance"]').forEach(b => b.addEventListener('click', function () { UI.advance(); }));
+    $$('#screen-city [data-open-strategy]').forEach(b => b.addEventListener('click', function () { UI.sfx('open'); UI.showStrategy(); }));
     $$('#screen-city [data-a]').forEach(b => b.addEventListener('click', function () {
       UI.sfx('click'); UI.handleAction(b.dataset.a);
     }));
   };
+
 
   UI.advance = function () {
     const s = E.state;
@@ -607,51 +636,44 @@
   };
 
   /* ---------------- 행동 처리 ---------------- */
+  /* ---------------- 행동 처리 ---------------- */
   UI.handleAction = function (id) {
     const s = E.state, p = s.player;
     const r = function (res) { if (res) UI.result(res); };
 
     switch (id) {
       case 'join': return UI.joinModal();
-      case 'request_govern': return UI.governRequestModal();
       case 'mission': return r(A.mission());
-      case 'promote': return r(A.promote());
       case 'recruit': return UI.recruitModal();
+      case 'career': return UI.careerModal();
       case 'govern': return UI.governModal();
-      case 'rebel': return UI.rebelModal();
       case 'diplomacy': return UI.diplomacyModal();
       case 'scout': return r(A.scout());
-      case 'rumors': return r(A.rumors());
-      case 'drink': return UI.drinkModal();
-      case 'quest': return UI.questModal();
-      case 'hire': return UI.hireModal();
-      case 'path_merchant': return r(A.setPath('merchant'));
-      case 'path_knight': return r(A.setPath('knight'));
-      case 'path_bandit': return r(A.setPath('bandit'));
-      case 'raid': return r(A.raid());
-      case 'intel': return UI.intelModal();
-      case 'train_might': return r(A.train('might'));
-      case 'train_command': return r(A.train('command'));
-      case 'train_intel': return r(A.train('intel'));
+      case 'rebel': return UI.rebelModal();
+      case 'focus_work': return r(A.focusWork());
+      case 'train': return UI.trainModal();
+      case 'recruit_troops': return UI.recruitTroopsModal();
       case 'drill': return r(A.drillTroops());
       case 'duel_practice': { const res = A.practiceDuel(); if (res && res.type === 'duel') return UI.startDuelScreen(); break; }
-      case 'recruit_troops': return UI.recruitTroopsModal();
       case 'tournament': return r(A.tournament());
-      case 'buy_food': return UI.foodModal('buy');
-      case 'sell_food': return UI.foodModal('sell');
-      case 'buy_horse': return r(A.buyHorse());
-      case 'buy_bow': return r(A.buyBow());
+      case 'hire': return UI.hireModal();
+      case 'befriend': return UI.befriendModal();
+      case 'legend': return UI.legendModal();
+      case 'quest': return UI.questModal();
+      case 'rumors': return r(A.rumors());
+      case 'paths': return UI.pathModal();
+      case 'intel': return UI.intelModal();
+      case 'raid': return r(A.raid());
+      case 'food': return UI.foodModal();
       case 'buy_item': return UI.itemModal();
       case 'trade': return UI.tradeModal();
-      case 'prices': return UI.priceModal();
+      case 'family': return UI.familyModal();
       case 'rest': return r(A.rest());
-      case 'family': return r(A.familyTime());
-      case 'educate': return UI.educateModal();
-      case 'propose': return UI.proposeModal();
-      case 'swear': return UI.swearModal();
+      case 'prices': return UI.priceModal();
       case 'household': return UI.householdModal();
       case 'attack': return UI.attackModal();
       case 'travel': return UI.travelModal();
+      case 'strategy': return UI.showStrategy();
       case 'assassinate': return UI.assassinModal();
       case 'desert': return UI.desertModal();
       case 'ap': return UI.result({ type: 'text', title: '행동력', html: '<p>이번 달 남은 행동은 <b class="gold">' + s.ap + '번</b>이다.</p><p class="dim">행동력이 0이 되면 <b>한 달 보내기</b>로 다음 달을 맞는다. 매달 3번의 기회뿐이다.</p>' });
@@ -785,10 +807,10 @@
   UI.hireModal = function () {
     const s = E.state, p = s.player;
     UI.modal({
-      title: '용병 고용', eyebrow: '주점',
-      html: '<p>금 5당 1명. 사내들은 값만 맞으면 창을 든다.</p><p class="dim small">현재 병력 ' + p.troops + ' · 금 ' + p.gold + '</p>',
+      title: '용병 고용', eyebrow: '군비 · 용병',
+      html: '<p>금 4당 1명. 사내들은 값만 맞으면 창을 든다.</p><p class="dim small">현재 병력 ' + p.troops + ' · 금 ' + p.gold + '</p>',
       choices: [50, 100, 300, 500].map(n => ({
-        label: n + '명 고용', hint: '금 ' + (n * 5), run: function () { UI.closeModal(); UI.result(A.hireMercenaries(n)); }
+        label: n + '명 고용', hint: '금 ' + (n * 4), run: function () { UI.closeModal(); UI.result(A.hireMercenaries(n)); }
       })),
       actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
     });
@@ -806,13 +828,13 @@
 
   UI.recruitTroopsModal = function () {
     const s = E.state, p = s.player;
-    const maxByFame = 100 + p.fame * 25 + E.city(p.cityId).dev * 40;
+    const maxByFame = Math.round((200 + p.fame * 40 + E.city(p.cityId).dev * 60) * E.troopCapMult());
     UI.modal({
       title: '병사 모집', eyebrow: '훈련장',
       html: '<p>광장에 사내들이 모였다. 이름과 밥이 있으면 창을 든다.</p>' +
         '<p class="dim small">현재 ' + p.troops + '명 · 상한 약 ' + maxByFame.toLocaleString() + '명 (명성 기준) · 금 ' + p.gold + '</p>',
       choices: [100, 300, 500, 1000].map(n => ({
-        label: n + '명', hint: '금 ' + (n * 5), run: function () { UI.closeModal(); UI.result(A.recruitTroops(n)); }
+        label: n + '명', hint: '금 ' + (n * 4), run: function () { UI.closeModal(); UI.result(A.recruitTroops(n)); }
       })),
       actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
     });
@@ -969,11 +991,11 @@
     const s = E.state, p = s.player;
     const targets = E.neighbors(p.cityId);
     UI.modal({
-      title: '이동', eyebrow: '성문 · 금 ' + (30 + (E.cityDef(targets[0] || p.cityId).dev + 3) * 3) + '~',
+      title: '이동', eyebrow: '출정 · 금 ' + (15 + E.cityDef(targets[0] || p.cityId).dev * 2) + '~',
       html: '<p>이 길을 나서면 다시 돌아오기 어렵다. 어디로 갈까.</p>',
       choices: targets.map(cid => {
         const c = E.city(cid), cd = E.cityDef(cid);
-        const cost = 30 + Math.round((cd.dev + 3) * 3);
+        const cost = 15 + Math.round(cd.dev * 2);
         return {
           label: cd.name + ' — ' + E.factionName(c.owner),
           hint: cd.region + ' · ' + cd.terrain + ' · 병력 ' + c.troops.toLocaleString() + ' · ' + cost + '금',
@@ -1010,6 +1032,312 @@
     });
   };
 
+  /* ---------------- 허브 모달: 수련 · 출세 · 인연 · 신분 · 생활 ---------------- */
+  UI.trainModal = function () {
+    const p = E.state.player;
+    UI.modal({
+      title: '무엇을 수련할까', eyebrow: '군비 · 수련',
+      html: '<p>몸과 머리 중 하나를 고른다. 하루에 다 할 수는 없다.</p><p class="dim small">체력 ' + Math.round(p.hp) + ' · 수련은 체력을 쓴다.</p>',
+      choices: [
+        { label: '무예를 수련한다', hint: '무력 상승 · 체력 소모', run: function () { UI.closeModal(); UI.result(A.train('might')); } },
+        { label: '통솔을 익힌다', hint: '통솔 상승 · 체력 소모', run: function () { UI.closeModal(); UI.result(A.train('command')); } },
+        { label: '병서를 읽는다', hint: '지력 상승 · 체력 소모', run: function () { UI.closeModal(); UI.result(A.train('intel')); } }
+      ],
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.careerModal = function () {
+    const s = E.state, p = s.player;
+    const next = D.ranks[p.rankLevel + 1];
+    const choices = [];
+    if (next) {
+      choices.push({
+        label: '승진을 청한다 — ' + next.name,
+        hint: '공적 ' + p.merit + '/' + next.merit + ' · 명성 ' + Math.round(p.fame) + '/' + next.fame,
+        run: function () { UI.closeModal(); UI.result(A.promote()); }
+      });
+    }
+    if (A.canGovern()) {
+      choices.push({ label: '태수를 청한다', hint: '성 하나를 맡아 세금과 군량을 얻는다', run: function () { UI.closeModal(); UI.governRequestModal(); } });
+    }
+    if (!choices.length) {
+      choices.push({ label: '아직 오를 자리가 없다', hint: '더 큰 공적을 세우거나 세력에 몸을 담아라', run: function () { UI.closeModal(); } });
+    }
+    UI.modal({
+      title: '출세의 사다리', eyebrow: '내정 · 출세',
+      html: '<p>관직은 저절로 오르지 않는다. 공적과 이름, 그리고 누군가의 눈이 필요하다.</p>' +
+        '<div class="infobox">현재 신분 <b>' + E.rankName() + '</b> · 공적 ' + p.merit + ' · 명성 ' + Math.round(p.fame) + '</div>',
+      choices: choices,
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.befriendModal = function () {
+    const s = E.state, p = s.player;
+    const npcs = E.npcAt(p.cityId);
+    if (!npcs.length) return UI.result({ type: 'text', title: '인연', html: '<p>이 도시에는 아는 얼굴이 없다. 다른 곳으로 가보자.</p>' });
+    UI.modal({
+      title: '누구와 인연을 맺을까', eyebrow: '인연 · 이 도시의 사람들',
+      html: '<p>사람은 한 번의 술자리로도 가까워지고, 한마디로도 멀어진다. 그가 좋아하는 화법을 골라야 한다.</p>',
+      choices: npcs.slice(0, 10).map(c => {
+        const lv = E.bondLevel(c.id);
+        return {
+          label: c.name + ' — ' + lv.name,
+          hint: (c.title || '') + ' · ' + E.factionName(s.world.chars[c.id].faction) + ' · 호감 ' + E.affection(c.id),
+          run: function () { UI.closeModal(); UI.approachModal(c.id); }
+        };
+      }),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.approachModal = function (charId) {
+    const s = E.state, p = s.player;
+    const cd = D.chars.find(c => c.id === charId);
+    if (!cd) return;
+    const aff = E.affection(charId);
+    const lv = E.bondLevel(charId);
+    const st = s.world.chars[charId];
+    const choices = A.approaches.map(a => ({
+      label: a.name, hint: a.hint,
+      run: function () { UI.closeModal(); UI.result(A.befriend(charId, a.id)); }
+    }));
+    if (cd.romance && !p.spouseId && aff >= 40) {
+      choices.push({ label: '청혼한다', hint: '호감 ' + aff + ' · 200금', run: function () { UI.closeModal(); UI.result(A.propose(charId)); } });
+    }
+    if (p.sworn.indexOf(charId) < 0 && aff >= 60 && cd.gender === 'm') {
+      choices.push({ label: '의형제를 맺는다', hint: '호감 60 이상 · 50금 · 도원의 맹세', run: function () { UI.closeModal(); UI.result(A.swear(charId)); } });
+    }
+    if (A.canRequestAid(charId)) {
+      choices.push({ label: '원조를 청한다', hint: '막역지우 — 병력 · 금 · 군량', run: function () { UI.closeModal(); UI.result(A.requestAid(charId)); } });
+    }
+    UI.modal({
+      title: cd.name + '과(와) 마주 앉다', eyebrow: (cd.title || '') + ' · ' + E.factionName(st.faction), seal: cd.name.slice(0, 1),
+      html: '<p class="quote">"' + cd.quote + '"</p>' +
+        '<div class="derived" style="grid-template-columns:1fr 1fr">' +
+        ['might', 'intel', 'politics', 'charm', 'command'].map(k => '<div><span>' + E.statLabel[k] + '</span><b>' + cd.stats[k] + '</b></div>').join('') +
+        '</div>' +
+        '<div class="kv small mt10"><span>인연</span><b style="color:' + lv.color + '">' + lv.name + ' · 호감 ' + aff + '</b></div>' +
+        '<div class="hint">' + lv.perk + '</div>',
+      choices: choices,
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.legendModal = function () {
+    const s = E.state, p = s.player;
+    const list = A.legendList();
+    if (!list.length) return UI.result({ type: 'text', title: '이름난 인물', html: '<p>지금 만날 수 있는 이름난 인물이 없다.</p>' });
+    const shown = list.filter(x => x.dist !== 'far').concat(list.filter(x => x.dist === 'far').slice(0, 4));
+    const distLabel = d => d === 'here' ? '이 도시' : d === 'near' ? '인접 도시' : '먼 곳';
+    UI.modal({
+      title: '이름난 인물을 찾아간다', eyebrow: '인연 · 천하의 이름들',
+      html: '<p>이름은 소문을 타고 흐른다. 조조는 어디에 있고, 관우는 무엇을 하고 있을까.</p><p class="dim small">같은 도시면 바로 만나고, 인접 도시면 노잣돈을 내고 찾아간다. 먼 곳은 길이 닿지 않는다.</p>',
+      choices: shown.map(x => ({
+        label: x.name + (x.title ? ' —　' + x.title : ''),
+        hint: distLabel(x.dist) + ' ' + x.cityName + ' · ' + x.faction + ' · ' + x.level + ' (' + x.aff + ')',
+        run: function () { UI.closeModal(); UI.result(A.seekLegend(x.id)); }
+      })),
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.pathModal = function () {
+    const p = E.state.player;
+    UI.modal({
+      title: '어떤 길을 걸을까', eyebrow: '인연 · 신분',
+      html: '<p>세력에 들지 않아도 살 길은 있다. 값과 이름, 그리고 칼.</p>',
+      choices: [
+        { label: '상단을 연다 — 400금', hint: '상인의 길 · 교역과 정치', run: function () { UI.closeModal(); UI.result(A.setPath('merchant')); } },
+        { label: '협객의 길을 걷는다', hint: '명성 10 필요 · 이름과 의리', run: function () { UI.closeModal(); UI.result(A.setPath('knight')); } },
+        { label: '산채를 세운다 — 병력 100', hint: '도적의 길 · 약탈과 악명', run: function () { UI.closeModal(); UI.result(A.setPath('bandit')); } }
+      ],
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.foodModal = function () {
+    const p = E.state.player;
+    const price = E.foodPrice(p.cityId);
+    const ch = [];
+    [10, 50, 100].forEach(n => ch.push({ label: '군량 ' + n + '섬을 산다', hint: '금 ' + Math.round(price * n) + ' · 보유 ' + Math.round(p.food) + '섬', run: function () { UI.closeModal(); UI.result(A.buyFood(n)); } }));
+    [10, 50, 100].forEach(n => ch.push({ label: '군량 ' + n + '섬을 판다', hint: '금 +' + Math.round(price * n * 0.9), run: function () { UI.closeModal(); UI.result(A.sellFood(n)); } }));
+    UI.modal({
+      title: '군량 시세', eyebrow: '생활 · 1섬 ' + price + '금',
+      html: '<p>곡식은 언제나 값이 있다. 흉년에는 오르고, 전쟁에는 더 오른다.</p><div class="infobox">병량 <b>' + Math.round(p.food) + '섬</b> · 금 <b>' + Math.round(p.gold) + '</b></div>',
+      choices: ch,
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  UI.familyModal = function () {
+    const s = E.state, p = s.player;
+    const spouse = p.spouseId ? D.chars.find(c => c.id === p.spouseId) : null;
+    const ch = [
+      { label: '푹 쉰다', hint: '체력 +22 · 부상 회복', run: function () { UI.closeModal(); UI.result(A.rest()); } },
+      { label: '가족과 시간을 보낸다', hint: '체력·사기 회복 · 배우자 호감', run: function () { UI.closeModal(); UI.result(A.familyTime()); } }
+    ];
+    if (p.children.length) ch.push({ label: '자녀를 가르친다', hint: '자녀 능력치 상승 · 30금', run: function () { UI.closeModal(); UI.educateModal(); } });
+    if (!p.spouseId) ch.push({ label: '청혼한다', hint: '호감 40 이상 · 200금', run: function () { UI.closeModal(); UI.proposeModal(); } });
+    if (A.swornCandidates().length) ch.push({ label: '의형제를 맺는다', hint: '호감 60 이상의 사내 · 50금', run: function () { UI.closeModal(); UI.swearModal(); } });
+    ch.push({ label: '집안을 살핀다', hint: '가족과 인연의 기록', run: function () { UI.closeModal(); UI.householdModal(); } });
+    UI.modal({
+      title: '집안', eyebrow: '생활 · 저택',
+      html: '<div class="infobox">' + (spouse ? '배우자 <b>' + spouse.name + '</b> · 호감 ' + E.affection(spouse.id) : '아직 혼인하지 않았다.') +
+        '<br>자녀 ' + p.children.length + '명 · 체력 ' + Math.round(p.hp) + '/' + p.maxHp + '</div>' +
+        '<p class="dim small">가문은 사람으로 이어진다. 죽으면 자녀가 뒤를 잇는다.</p>',
+      choices: ch,
+      actions: [{ label: '돌아간다', run: function () { UI.closeModal(); } }]
+    });
+  };
+
+  /* ---------------- 천하 정세 · 전략 중점 (HOI 패널) ---------------- */
+  UI.showStrategy = function () {
+    if (!E.state) return;
+    UI.show('strategy');
+    UI.renderStrategy();
+  };
+
+  UI.renderStrategy = function () {
+    const s = E.state, p = s.player;
+    const fid = E.homeFaction();
+    const fs = E.factionStats(fid);
+    const st = E.focusState();
+    const cur = st.current ? E.focusDef(st.current) : null;
+    const ranking = E.powerRanking();
+    const top = Math.max(1, ranking.length ? (ranking[0].power + ranking[0].cities * 40) : 1);
+
+    const gauge = (label, v, cap) => '<div class="stat-gauge"><div class="sg-top"><span>' + label + '</span><b>' + v + '</b></div><div class="sg-bar"><i style="width:' + E.clamp(v, 0, 100) + '%"></i></div><div class="sg-cap">' + cap + '</div></div>';
+
+    const factionRows = ranking.map(r => {
+      const f = D.factions[r.id] || { name: r.id, color: '#888' };
+      const pct = Math.round((r.power + r.cities * 40) / top * 100);
+      const mine = r.id === fid;
+      return '<button class="faction-row' + (mine ? ' mine' : '') + '" data-faction="' + r.id + '">' +
+        '<span class="fr-name"><i style="background:' + f.color + '"></i>' + f.name + (mine ? ' <span class="tag gold">내 세력</span>' : '') + '</span>' +
+        '<span class="fr-bar"><i style="width:' + pct + '%;background:' + f.color + '"></i></span>' +
+        '<span class="fr-val">' + r.cities + '성 · ' + r.power + '</span></button>';
+    }).join('');
+
+    const focusCard = f => {
+      const done = st.done.indexOf(f.id) >= 0;
+      const isCur = st.current === f.id;
+      const avail = E.focusAvailable(f.id);
+      const badge = done ? '<span class="fb done">완료</span>' : isCur ? '<span class="fb cur">진행 중</span>' : avail ? '<span class="fb ready">착수 가능</span>' : '<span class="fb lock">잠김</span>';
+      const reqNames = (f.req || []).map(r => (E.focusDef(r) || {}).name).filter(Boolean).join(' · ');
+      return '<button class="focus-card' + (done ? ' done' : '') + (isCur ? ' current' : '') + (avail ? ' ready' : '') + (!avail && !done ? ' locked' : '') + '" data-focus="' + f.id + '"' + (!avail && !done ? ' disabled' : '') + '>' +
+        '<div class="fc-top"><b>' + f.name + '</b>' + badge + '</div>' +
+        '<div class="fc-desc">' + f.desc + '</div>' +
+        '<div class="fc-eff">' + f.detail + '</div>' +
+        '<div class="fc-foot"><span>비용 ' + f.cost + '</span>' + (reqNames && !done ? '<span>선행 ' + reqNames + '</span>' : '') + '</div>' +
+        (isCur ? '<div class="fc-prog"><i style="width:' + E.focusProgressPct() + '%"></i></div>' : '') +
+        '</button>';
+    };
+
+    const branches = Object.keys(D.focusBranches).map(bid => {
+      const br = D.focusBranches[bid];
+      const list = D.focusTree.filter(f => f.branch === bid);
+      return '<div class="focus-col"><div class="fc-head" style="border-color:' + br.color + '"><span class="hanja" style="color:' + br.color + '">' + br.hanja + '</span><span>' + br.name + '</span></div>' +
+        list.map((f, i) => (i ? '<div class="focus-link"></div>' : '') + focusCard(f)).join('') +
+        '</div>';
+    }).join('');
+
+    const bonds = D.legends.map(id => {
+      const c = D.chars.find(x => x.id === id);
+      const stt = s.world.chars[id];
+      if (!c || !stt) return null;
+      const aff = E.affection(id);
+      if (aff <= 0) return null;
+      return { id: id, name: c.name, title: c.title || '', aff: aff, level: E.bondLevel(id), alive: stt.alive, city: stt.city };
+    }).filter(Boolean).sort((a, b) => b.aff - a.aff).slice(0, 8);
+
+    const bondRows = bonds.length ? bonds.map(b => '<div class="bond-row">' +
+      '<span class="br-name">' + b.name + (b.alive ? '' : ' <span class="dim">(고인)</span>') + '</span>' +
+      '<span class="br-bar"><i style="width:' + E.clamp(b.aff, 0, 100) + '%;background:' + b.level.color + '"></i></span>' +
+      '<span class="br-lv" style="color:' + b.level.color + '">' + b.level.name + ' · ' + b.aff + '</span>' +
+      '</div>').join('') : '<div class="empty-note">아직 호감을 가진 인물이 없다.<br>인연 화면에서 만나고, 이름난 인물을 찾아가라.</div>';
+
+    $('#screen-strategy').innerHTML =
+      '<div class="strategy-wrap">' +
+      '<div class="st-head"><div><h2>천하 정세</h2><div class="sub">' + E.eraString(s) + ' · ' + esc(p.name) + ' · ' + E.rankName() + ' · ' + E.factionName(fid) + '</div></div>' +
+      '<div class="st-side"><span class="st-points">중점 포인트 <b>' + st.points + '</b></span>' +
+      '<button class="btn small" data-st="map">천하 지도</button></div></div>' +
+
+      '<div class="st-grid">' +
+      '<div class="st-col">' +
+      '<div class="st-panel"><h3>세력 판도</h3><div class="faction-list">' + factionRows + '</div>' +
+      '<p class="hint">막대는 세력과 성을 합친 힘이다. 판도는 달마다 조금씩 움직인다.</p></div>' +
+      '<div class="st-panel"><h3>내 세력 지표</h3>' +
+      gauge('안정도', fs.stability, '민심과 세력의 결합') +
+      gauge('민심', fs.order, '평균 도시 민심') +
+      gauge('국방력', fs.defense, '병력 · 성벽 · 발전') +
+      '<div class="kv small"><span>도시</span><b>' + fs.cities + '</b></div>' +
+      '<div class="kv small"><span>병력</span><b>' + (fs.troops || 0).toLocaleString() + '</b></div>' +
+      '<div class="kv small"><span>성벽(평균)</span><b>' + fs.walls + '</b></div>' +
+      '<div class="kv small"><span>매달</span><b>금 +' + E.focusMonthly().gold + ' · 량 +' + E.focusMonthly().food + '</b></div>' +
+      '</div>' +
+      '<div class="st-panel"><h3>인연 <span class="owner">실존 인물</span></h3>' + bondRows + '</div>' +
+      '</div>' +
+
+      '<div class="st-col wide">' +
+      '<div class="st-panel focus-panel"><h3>전략 중점 <span class="owner">' + (cur ? cur.name + ' ' + E.focusProgressPct() + '%' : '다음 수를 고르시오') + '</span></h3>' +
+      '<p class="hint">중점은 매달 1씩 진척된다. 「중점에 매진」으로 앞당길 수 있다. 완료하면 세력에 영구한 힘이 붙는다.</p>' +
+      '<div class="focus-tree">' + branches + '</div>' +
+      (cur ? '<div class="focus-current"><b>' + cur.name + '</b> 진행 중 · ' + E.focusProgressPct() + '%<div class="fc-prog"><i style="width:' + E.focusProgressPct() + '%"></i></div><button class="btn small" data-st="focus-work">중점에 매진 (행동 1)</button></div>' : '') +
+      '</div>' +
+      '<div class="st-panel"><h3>정세 기록 <span class="owner">' + E.eraString(s) + '</span></h3>' +
+      '<div class="world-news">' +
+      (s.world.news.length ? s.world.news.slice(0, 4).map(n => '<div class="wn-row"><span class="wn-date">' + n.y + '.' + n.m + '</span><span>' + esc(n.t) + '</span></div>').join('') : '<div class="empty-note">아직 세상이 조용하다</div>') +
+      '</div>' +
+      (st.log.length ? '<div class="focus-log">' + st.log.slice(-3).reverse().map(x => { const df = E.focusDef(x.id); return '<div class="wn-row done"><span class="wn-date">' + x.y + '.' + x.m + '</span><span>중점 완료 — ' + (df ? df.name : x.id) + '</span></div>'; }).join('') + '</div>' : '') +
+      '</div>' +
+      '</div></div></div>';
+
+    $$('#screen-strategy [data-focus]').forEach(b => b.addEventListener('click', function () {
+      const id = b.dataset.focus;
+      const f = E.focusDef(id);
+      if (!f) return;
+      if (!E.focusAvailable(id)) return;
+      UI.sfx('click');
+      const st2 = E.focusState();
+      if (st2.current) { UI.toast('이미 다른 중점을 진행 중이다', 'bad'); return; }
+      UI.modal({
+        title: f.name, eyebrow: '전략 중점 · ' + D.focusBranches[f.branch].name,
+        html: '<p>' + f.desc + '</p><div class="infobox">' + f.detail + '</div><p class="dim small">비용 ' + f.cost + ' 포인트 · 보유 ' + st2.points + ' · 완료까지 약 ' + f.cost + '개월</p>',
+        actions: [
+          { label: '돌아간다', run: function () { UI.closeModal(); } },
+          { label: '착수한다', cls: 'primary', run: function () {
+            const r = E.startFocus(id);
+            UI.closeModal();
+            UI.toast(r.msg, r.ok ? 'good' : 'bad');
+            UI.renderStrategy(); UI.renderHUD();
+          } }
+        ]
+      });
+    }));
+    $$('#screen-strategy [data-st]').forEach(b => b.addEventListener('click', function () {
+      const a = b.dataset.st;
+      if (a === 'map') { UI.sfx('click'); UI.showMap(); }
+      else if (a === 'focus-work') { UI.sfx('click'); UI.result(A.focusWork()); }
+    }));
+    $$('#screen-strategy [data-faction]').forEach(b => b.addEventListener('click', function () {
+      const fid2 = b.dataset.faction;
+      const fs2 = E.factionStats(fid2);
+      const f = D.factions[fid2] || { name: fid2, desc: '' };
+      UI.sfx('open');
+      UI.modal({
+        title: f.name, eyebrow: '세력',
+        html: '<p>' + (f.desc || '') + '</p><div class="derived" style="grid-template-columns:1fr 1fr">' +
+          '<div><span>세력</span><b>' + fs2.power + '</b></div><div><span>도시</span><b>' + fs2.cities + '</b></div>' +
+          '<div><span>병력</span><b>' + fs2.troops.toLocaleString() + '</b></div><div><span>안정</span><b>' + fs2.stability + '</b></div>' +
+          '<div><span>국방</span><b>' + fs2.defense + '</b></div><div><span>민심</span><b>' + fs2.order + '</b></div>' +
+          '</div>',
+        actions: [{ label: '닫는다', run: function () { UI.closeModal(); } }]
+      });
+    }));
+  };
+
   /* ---------------- 결과 모달 ---------------- */
   UI.result = function (res) {
     if (!res) { UI.renderAll(); return; }
@@ -1018,7 +1346,7 @@
     UI.modal({
       title: res.title || '', eyebrow: '기록',
       html: res.html || '<p>' + esc(res.text) + '</p>',
-      actions: [{ label: '계속', cls: 'primary', run: function () { UI.closeModal(); UI.renderAll(); } }]
+      actions: [{ label: '계속', cls: 'primary', run: function () { UI.closeModal(); UI.renderAll(); UI.processPending(); } }]
     });
     UI.renderAll();
   };
@@ -1060,35 +1388,29 @@
 
   /* ---------------- 장소 풍경 ---------------- */
   D.placeFlavor = {
-    office: [
+    court: [
       '서기가 붓을 적신다. 명부의 이름 하나가 사람 하나의 일생이다.',
       '벽에 걸린 지도에는 붉은 선이 몇 개 그어져 있다. 최근에 그은 선이다.',
       '마루 끝에서 늙은 아전이 졸고 있다. 그의 허리에는 40년의 관청 냄새가 밴다.',
       '누군가 문밖에서 기다린다. 오늘 내릴 결정을 기다리는 사람들이다.'
     ],
-    tavern: [
-      '술잔 부딪는 소리 사이로, 어제의 전투 이야기가 오간다.',
-      '구석의 악사가 낮게 노래한다. 가사에는 이름 없는 장수의 이야기가 담겨 있다.',
-      '여관 주인이 값을 부른다. 세상이 어지러울수록 술값은 오른다.',
-      '누군가 내 옷자락을 본다. 이 도시에는 눈이 많다.'
-    ],
-    drill: [
+    army: [
       '병사들의 함성이 성벽을 넘어간다. 새들이 놀라 날아오른다.',
       '창끝이 햇빛을 받아 일제히 빛난다. 아직은 서툴지만, 발은 맞춰지고 있다.',
       '모래 위에 땀방울이 떨어진다. 내일의 전장도 이 모래와 같을 것이다.',
       '교관의 목소리가 쉬었다. 그래도 그는 계속 외친다.'
     ],
-    market: [
-      '상인들이 손짓으로 값을 흥정한다. 말보다 손이 빠르다.',
-      '곡식 자루 사이에서 아이가 숨바꼭질을 한다. 전쟁도 아이의 놀이를 막지 못한다.',
-      '말 한 필이 값을 기다린다. 눈이 사람처럼 총명하다.',
-      '바구니 속 채소가 시들어간다. 값이 내려가길 기다리는 사람과, 팔지 못해 안타까운 사람.'
+    social: [
+      '술잔 부딪는 소리 사이로, 어제의 전투 이야기가 오간다.',
+      '구석의 악사가 낮게 노래한다. 가사에는 이름 없는 장수의 이야기가 담겨 있다.',
+      '여관 주인이 값을 부른다. 세상이 어지러울수록 술값은 오른다.',
+      '누군가 내 옷자락을 본다. 이 도시에는 눈이 많다.'
     ],
-    home: [
+    life: [
+      '상인들이 손짓으로 값을 흥정한다. 말보다 손이 빠르다.',
+      '말 한 필이 값을 기다린다. 눈이 사람처럼 총명하다.',
       '마당의 감나무에 열매가 달렸다. 올해도 붉다.',
-      '등불이 흔들린다. 바람이 문틈으로 들어온다.',
-      '아내가 바느질을 한다. 내 옷의 찢어진 곳을 꿰매고 있다.',
-      '벽에 걸린 칼이 조용히 빛난다. 오늘은 녹슬지 않았다.'
+      '등불이 흔들린다. 바람이 문틈으로 들어온다.'
     ],
     gate: [
       '성문을 지키는 병사가 졸고 있다. 발소리에 놀라 자세를 고친다.',
@@ -1109,6 +1431,8 @@
     const id = s.pending.shift();
     if (id.indexOf('RANDOM:') === 0) {
       UI.showRandomEvent(id.slice(7));
+    } else if (id.indexOf('MEET:') === 0) {
+      UI.showEncounter(id.slice(5));
     } else if (id.indexOf('DEFEND:') === 0) {
       UI.showDefend(id.slice(7));
     } else {
@@ -1193,6 +1517,72 @@
     });
   };
 
+  /* ---------------- 이름난 인물 조우 ---------------- */
+  UI.showEncounter = function (id) {
+    const ev = E.getEncounter(id);
+    if (!ev) { UI.processPending(); return; }
+    const cd = D.chars.find(c => c.id === ev.charId);
+    if (!cd) { UI.processPending(); return; }
+    UI._eventOpen = true;
+    const before = E.bondLevel(ev.charId).at;
+    const aff = E.affection(ev.charId);
+    const lv = E.bondLevel(ev.charId);
+    const choices = ev.choices.filter(c => !c.req || c.req(E.state));
+    UI.modal({
+      title: ev.title, eyebrow: E.eraString(E.state) + ' · 인연', seal: cd.name.slice(0, 1),
+      html: '<p class="quote">"' + cd.quote + '"</p><p>' + ev.text + '</p>' +
+        '<div class="kv small"><span>인연</span><b style="color:' + lv.color + '">' + lv.name + ' · 호감 ' + aff + '</b></div>',
+      choices: choices.map(c => ({
+        label: c.label,
+        hint: (c.hint || '') + (c.check ? ' · 성공률 ' + E.checkOdds({ stat: c.check.stat, dc: c.check.dc, bonus: (c.check.bonus || 0) + 12 }) + '%' : ''),
+        run: function () {
+          UI.closeModal();
+          let text = c.text || '', gain = (typeof c.aff === 'number' ? c.aff : 0), ok = null;
+          if (c.check) {
+            ok = E.rollCheck({ stat: c.check.stat, dc: c.check.dc, bonus: (c.check.bonus || 0) + 12 });
+            const br = ok ? c.success : (c.fail || c);
+            if (br) {
+              if (br.eff) E.applyEffects(br.eff);
+              if (br.text) text = br.text;
+              if (typeof br.aff === 'number') gain = br.aff;
+            }
+          } else if (c.eff) {
+            E.applyEffects(c.eff);
+          }
+          if (gain) E.addAffection(ev.charId, gain);
+          E.log(cd.name + '과(와) 마주했다. ' + (gain >= 0 ? '(호감 +' + gain + ')' : '(호감 ' + gain + ')'), gain >= 0 ? 'good' : 'normal');
+          UI._eventOpen = false;
+          const after = E.bondLevel(ev.charId);
+          const up = after.at > before;
+          let oath = '';
+          if (up) {
+            E.applyEffects({ fame: 2 });
+            E.news(cd.name + '과(와) ' + after.name + '의 인연을 맺었다.');
+            if (after.at >= 90) {
+              E.applyEffects({ fame: 4 });
+              E.addTroops(300);
+              oath = '<div class="bond-up">' + cd.name + E.josa(cd.name, 'i') + ' 내 앞에서 맹세했다. "이 목숨, 그대와 함께하겠소." 지원군 300명이 깃발 아래 모였다.</div>';
+              E.news(cd.name + E.josa(cd.name, 'i') + ' ' + E.state.player.name + '과(와) 생사지교를 맺었다.');
+            } else if (after.at >= 70) {
+              oath = '<div class="hint">이제 그에게 원조를 청할 수 있다. (인연 → 인연을 맺는다 → 원조를 청한다)</div>';
+            }
+          }
+          UI.modal({
+            title: ev.title, eyebrow: cd.name + ' · 인연', seal: cd.name.slice(0, 1),
+            html: '<p>' + text + '</p>' + (ok === true ? '<p class="jade small">판정 성공</p>' : ok === false ? '<p class="crimson small">판정 실패</p>' : '') +
+              '<div class="bond-line"><b style="color:' + after.color + '">' + after.name + '</b> · 호감 ' + E.affection(ev.charId) + (gain ? ' <span class="dim">(' + (gain > 0 ? '+' : '') + gain + ')</span>' : '') + '</div>' +
+              '<div class="hint">' + after.perk + '</div>' +
+              (up ? '<div class="bond-up">인연이 깊어졌다 — ' + after.name + '</div>' : '') + oath,
+            actions: [{ label: '계속', cls: 'primary', run: function () { UI.closeModal(); UI.renderAll(); UI.processPending(); } }]
+          });
+          UI.sfx(ok === false ? 'bad' : 'gong');
+          UI.renderAll();
+        }
+      })),
+      actions: choices.length ? [] : [{ label: '계속', cls: 'primary', run: function () { UI._eventOpen = false; UI.closeModal(); UI.processPending(); } }]
+    });
+  };
+
   UI.showVictory = function () {
     const s = E.state, p = s.player;
     const toasts = $('#toast-layer'); if (toasts) toasts.innerHTML = '';
@@ -1271,14 +1661,14 @@
         '<div class="kv small"><span>민심</span><b>' + c.order + '</b></div>' +
         '<p class="dim small" style="line-height:1.6;margin-top:8px">' + cd.desc + '</p>' +
         '<div class="mact">' +
-        (adj ? '<button class="btn small" data-mact="travel">이동한다 (금 ' + (30 + Math.round((cd.dev + 3) * 3)) + ')</button>' : '<button class="btn small" disabled>길이 닿지 않는다</button>') +
+        (adj ? '<button class="btn small" data-mact="travel">이동한다 (금 ' + (15 + Math.round(cd.dev * 2)) + ')</button>' : '<button class="btn small" disabled>길이 닿지 않는다</button>') +
         (adj && !mine ? '<button class="btn small danger" data-mact="attack">공격한다</button>' : '') +
         '<button class="btn small ghost" data-mact="close">닫는다</button>' +
         '</div>';
     } else {
       sideHTML += '<h3>천하</h3><div class="mowner">' + E.eraString(s) + '</div>' +
         '<p class="dim small" style="line-height:1.7;margin-top:10px">도시를 눌러 병력과 사정을 살피시오. 인접한 도시로는 이동하거나 공격할 수 있소.</p>' +
-        '<div class="empty-note">한실 ' + E.factionCities('han').length + '성 · 조오 ' + E.factionCities('wu').length + '성</div>' +
+        '<div class="empty-note">' + E.factionName(E.homeFaction()) + ' ' + E.factionCities(E.homeFaction()).length + '성 · 세력 ' + E.powerRanking().length + '개</div>' +
         '<div class="kv small" style="margin-top:12px"><span>내 위치</span><b>' + E.cityDef(p.cityId).name + '</b></div>' +
         '<div class="kv small"><span>세력</span><b>' + (p.factionId ? E.factionName(p.factionId) : '재야') + '</b></div>';
     }
@@ -1364,11 +1754,14 @@
         '<p class="dim small mt14">자녀는 14세부터 후계자가 될 수 있다. 교육으로 능력치를 키울 수 있다.</p>';
     } else if (UI.tab === 'social') {
       const known = Object.keys(s.relations).filter(id => s.relations[id].met || s.relations[id].affection !== 0);
-      body = known.length ? known.sort((a, b) => E.affection(b) - E.affection(a)).map(id => {
-        const c = D.chars.find(x => x.id === id);
-        if (!c) return '';
-        return '<div class="list-row"><span class="lr-name">' + c.name + (p.sworn.indexOf(id) >= 0 ? ' <span class="tag gold">의형제</span>' : '') + '</span><span class="lr-meta">' + (c.title || '') + '</span><span class="lr-val">' + E.relationLabel(E.affection(id)) + ' (' + E.affection(id) + ')</span></div>';
-      }).join('') : '<div class="empty-note">아직 인연이 없다</div>';
+      body = '<div class="infobox">인연이 깊으면 <b>등용 성공 · 지휘 보정 · 원조(병력·금·군량) · 지원군</b>이 따라온다. 막역지우(70)부터 원조를 청할 수 있다.</div>' +
+        '<div class="divider"></div>' +
+        (known.length ? known.sort((a, b) => E.affection(b) - E.affection(a)).map(id => {
+          const c = D.chars.find(x => x.id === id);
+          if (!c) return '';
+          const lv = E.bondLevel(id);
+          return '<div class="list-row"><span class="lr-name">' + c.name + (p.sworn.indexOf(id) >= 0 ? ' <span class="tag gold">의형제</span>' : '') + '</span><span class="lr-meta">' + (c.title || '') + ' · ' + lv.perk + '</span><span class="lr-val" style="color:' + lv.color + '">' + lv.name + ' (' + E.affection(id) + ')</span></div>';
+        }).join('') : '<div class="empty-note">아직 인연이 없다</div>');
       if (p.sworn.length) {
         body += '<h3 class="gold small" style="margin:16px 0 8px">도원의 형제</h3>' + p.sworn.map(id => {
           const c = D.chars.find(x => x.id === id);
@@ -1425,24 +1818,18 @@
         '<div class="kv small"><span>거처</span><b>' + E.cityDef(st.city).name + '</b></div>' +
         (c.romance ? '<p class="dim small">혼인 가능 인물 — 호감도 40 이상, 명성 25 이상, 200금</p>' : ''),
       choices: [
-        canDrink ? { label: '술을 나눈다', hint: '금 30 · 호감도 상승', run: function () { UI.closeModal(); UI.result(A.drink(charId)); } } : null,
+        canDrink ? { label: '인연을 맺는다', hint: '화법을 골라 호감을 쌓는다 · 행동 1', run: function () { UI.closeModal(); UI.approachModal(charId); } } : null,
         canDrink && !st.faction ? { label: '등용을 권한다', hint: '행동 1 · 확률', run: function () { UI.closeModal(); UI.result(A.recruit(charId)); } } : null,
         c.romance && convMaybeAff(aff) && !s.player.spouseId ? { label: '청혼한다', hint: '호감도 ' + aff + ' · 200금', run: function () { UI.closeModal(); UI.result(A.propose(charId)); } } : null,
-        canDrink && c.romance ? { label: '선물을 건넨다', hint: '금 100 · 호감도 +8', run: function () { UI.closeModal(); UI.gift(charId); } } : null
+        canDrink ? { label: '선물을 건넨다', hint: '금 120 · 호감도 상승', run: function () { UI.closeModal(); UI.result(A.gift(charId)); } } : null,
+        canDrink && A.canRequestAid(charId) ? { label: '원조를 청한다', hint: '막역지우 — 병력 · 금 · 군량', run: function () { UI.closeModal(); UI.result(A.requestAid(charId)); } } : null
       ].filter(Boolean),
       actions: [{ label: '닫는다', run: function () { UI.closeModal(); } }]
     });
   };
   const convMaybeAff = function (a) { return a >= 40; };
 
-  UI.gift = function (charId) {
-    const s = E.state, p = s.player;
-    if (p.gold < 100) { UI.toast('금이 부족합니다', 'bad'); return; }
-    p.gold -= 100;
-    E.addAffection(charId, 8);
-    E.changed();
-    UI.result({ type: 'text', title: '선물', html: '<p>비단과 향을 건넸다. ' + D.chars.find(c => c.id === charId).name + '의 눈이 부드러워졌다.</p><p class="dim small">금 -100 · 호감도 +8</p>' });
-  };
+  UI.gift = function (charId) { UI.result(A.gift(charId)); };
 
   /* ---------------- 전투 화면 ---------------- */
   UI.startBattleScreen = function () {
@@ -1457,7 +1844,7 @@
     UI.modal({
       title: '포로가 되었다', eyebrow: '전투 · 사로잡힘', seal: '擒',
       html: '<p>칼이 목에 닿았다. 적장이 내 얼굴을 내려다본다. 선택은 단 한 번뿐이다.</p>' +
-        '<div class="warnbox">몸값 ' + ransom + '금 · 탈옥 실패 시 큰 부상 · 설득 실패 시 처형 위험</div>',
+        '<div class="warnbox">몸값 ' + ransom + '금 · 탈옥 실패 시 부상 · 설득 실패 시 처형될 수 있다 (낮은 확률)</div>',
       choices: [
         { label: '투항한다', hint: '몸값 ' + ransom + '금 · 명성 -4', run: function () {
           UI.closeModal();
@@ -1486,7 +1873,7 @@
             if (gen) E.addAffection(gen.id, 15);
             E.log('적장이 칼을 거두었다. "네 말이 맞다. 가라."', 'good');
             UI.afterCapture('설득 성공');
-          } else if (E.chance(35)) {
+          } else if (E.chance(12)) {
             E.log('적장은 고개를 저었고, 칼이 내려왔다.', 'bad');
             E.die('처형');
             UI.closeModal(); UI.showDeath();
@@ -1506,7 +1893,7 @@
     UI.modal({
       title: how, eyebrow: '전투', seal: '擒',
       html: '<p>' + (how === '투항' ? '몸값을 치르고 풀려났다. 살아남은 것이 다행인지, 수치인지 알 수 없다.' : how === '탈옥 성공' ? '어둠 속을 달렸다. 뒤에서 고함소리가 들렸지만, 잡히지 않았다.' : how === '설득 성공' ? '적장은 나를 보내주었다. 그 눈에 존경이 스쳐 지나갔다.' : '결국 몸값을 치렀다. 상처가 깊다.') + '</p>',
-      actions: [{ label: '돌아간다', cls: 'primary', run: function () { UI.closeModal(); C.close(); UI.show('city'); UI.renderAll(); } }]
+      actions: [{ label: '돌아간다', cls: 'primary', run: function () { UI.closeModal(); C.close(); UI.show('city'); UI.renderAll(); UI.processPending(); } }]
     });
   };
 
@@ -1522,7 +1909,7 @@
         title: r[0], eyebrow: '전투', seal: '戰',
         html: '<p>' + r[1] + '</p><div class="infobox">아군 ' + b.player.troops.toLocaleString() + '명 생존 · 적군 ' + b.enemy.troops.toLocaleString() + '명 생존</div>' +
           (occupied ? '<p class="jade mt10">' + E.cityDef(b.cityId).name + '의 성문이 열렸다. 이제 이 성은 내 것이다.</p>' : ''),
-        actions: [{ label: '돌아간다', cls: 'primary', run: function () { UI.closeModal(); C.close(); if (E.state.mode === 'dead') { UI.showDeath(); return; } if (E.state.mode === 'unified') { UI.showVictory(); return; } UI.show('city'); UI.renderAll(); } }]
+        actions: [{ label: '돌아간다', cls: 'primary', run: function () { UI.closeModal(); C.close(); if (E.state.mode === 'dead') { UI.showDeath(); return; } if (E.state.mode === 'unified') { UI.showVictory(); return; } UI.show('city'); UI.renderAll(); UI.processPending(); } }]
       });
       return;
     }
@@ -1686,7 +2073,7 @@
       E.succeed(b.dataset.heir);
       UI.sfx('gong');
       UI.show('city');
-      UI.place = 'home';
+      UI.place = 'court';
       UI.renderAll();
       UI.modal({
         title: '세대를 잇다', eyebrow: '가문', seal: '繼',
@@ -1722,7 +2109,7 @@
     }));
     $$('#modal-box [data-load]').forEach(b => b.addEventListener('click', function () {
       const sl = b.dataset.load;
-      if (E.load(sl)) { UI.closeModal(); UI.show('city'); UI.place = 'office'; UI.renderAll(); UI.processPending(); }
+      if (E.load(sl)) { UI.closeModal(); UI.show('city'); UI.place = 'court'; UI.renderAll(); UI.processPending(); }
       else UI.toast('불러오기 실패', 'bad');
     }));
     $$('#modal-box [data-del]').forEach(b => b.addEventListener('click', function () {
@@ -1753,6 +2140,7 @@
     UI.renderHUD();
     UI.renderLogbar();
     if (UI.screen === 'city') UI.renderCity();
+    else if (UI.screen === 'strategy') UI.renderStrategy();
     else if (UI.screen === 'map') UI.mapSel = UI.mapSel; // 지도는 수동
     else if (UI.screen === 'char') UI.renderChar();
     else if (UI.screen === 'battle') UI.renderBattle();
@@ -1760,6 +2148,8 @@
   };
 
   UI.toast = function (msg, kind) {
+    const layer = $('#toast-layer');
+    while (layer.children.length >= 4) layer.removeChild(layer.firstChild);
     const el = document.createElement('div');
     el.className = 'toast ' + (kind || '');
     el.textContent = msg;
@@ -1769,11 +2159,17 @@
 
   /* ---------------- 내비게이션 ---------------- */
   UI.bindNav = function () {
+    const focusEl = $('#hud-focus');
+    if (focusEl) focusEl.addEventListener('click', function () {
+      if (!E.state) return;
+      UI.sfx('click'); UI.showStrategy();
+    });
     $$('.navbtn[data-nav]').forEach(b => b.addEventListener('click', function () {
       const n = b.dataset.nav;
       UI.sfx('click');
       if (!E.state) return;
       if (n === 'city') { UI.show('city'); UI.renderCity(); }
+      else if (n === 'strategy') UI.showStrategy();
       else if (n === 'map') UI.showMap();
       else if (n === 'char') { UI.show('char'); UI.renderChar(); }
       else if (n === 'log') UI.showLog();
@@ -1796,8 +2192,9 @@
       const k = e.key.toLowerCase();
       if (k === 'm') { UI.showMap(); }
       else if (k === 'c') { UI.show('char'); UI.renderChar(); }
+      else if (k === 't') { UI.showStrategy(); }
       else if (k === ' ') { e.preventDefault(); UI.advance(); }
-      else if (k >= '1' && k <= '6') {
+      else if (k >= '1' && k <= '5') {
         const pl = D.places[parseInt(k, 10) - 1];
         if (pl) { UI.place = pl.id; if (UI.screen !== 'city') UI.show('city'); UI.renderCity(); }
       }

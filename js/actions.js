@@ -12,6 +12,7 @@
   function spend(n) {
     E.state.ap = Math.max(0, E.state.ap - (n || 1));
     E.changed();
+    if (A.afterAction) A.afterAction();
   }
   A.spend = spend;
 
@@ -93,7 +94,7 @@
     const val = E.baseStat(stat);
     const label = E.statLabel[stat];
     p.missions += 1;
-    if (luck < val * 0.9 + 20) {
+    if (luck < val * 1.0 + 30) {
       const merit = E.randInt(6, 14) + Math.round(val / 15);
       const gold = E.randInt(30, 90);
       const food = E.randInt(2, 7);
@@ -147,7 +148,7 @@
     const aff = E.affection(charId);
     const st = s.world.chars[charId];
     const loyalty = st.loyalty || 60;
-    let chance = 18 + aff * 0.45 + p.stats.charm * 0.45 + p.fame * 0.2 - loyalty * 0.35;
+    let chance = 18 + aff * 0.45 + p.stats.charm * 0.45 + p.fame * 0.2 - loyalty * 0.35 + E.recruitBonusPct();
     if (cd.faction === 'neutral') chance += 20;
     if (cd.traits.indexOf('충절') >= 0 || cd.traits.indexOf('충한') >= 0) chance -= 20;
     if (cd.traits.indexOf('야심') >= 0) chance += 10;
@@ -243,11 +244,11 @@
       E.news(p.name + '이(가) ' + E.cityDef(p.cityId).name + '에서 거병했다.');
       return res('거병 성공', '<p>새벽, 성문을 지키던 병사들이 내 편에 섰다. 관아의 깃발이 내려지고, 내 이름의 깃발이 올라갔다.</p><p class="em">' + E.cityDef(p.cityId).name + '의 새 주인은 나다.</p><p class="dim small">악명 +18 · 명성 +5 · 신분: 군주</p>');
     }
-    p.hp = E.clamp(p.hp - E.randInt(20, 40), 0, p.maxHp);
+    p.hp = E.clamp(p.hp - E.randInt(12, 26), 0, p.maxHp);
     p.injury = 2;
-    p.infamy = E.clamp(p.infamy + 12, 0, 100);
-    E.addTroops(-Math.round(p.troops * 0.3));
-    if (E.chance(30)) {
+    p.infamy = E.clamp(p.infamy + 10, 0, 100);
+    E.addTroops(-Math.round(p.troops * 0.25));
+    if (E.chance(10)) {
       E.die('모반 실패');
       return res('거병 실패', '<p>밀고자가 있었다. 새벽에 관아가 포위되었고, 나는 마지막까지 싸웠다.</p><p class="em">칼이 목에 닿는 순간, 하늘이 붉었다.</p>');
     }
@@ -369,7 +370,7 @@
 
   A.hireMercenaries = function (n) {
     const s = E.state, p = s.player;
-    const cost = n * 5;
+    const cost = n * 4;
     if (p.gold < cost) return res('용병', '금이 부족하다.');
     spend(1);
     p.gold -= cost;
@@ -491,11 +492,11 @@
   A.recruitTroops = function (n) {
     const s = E.state, p = s.player;
     n = n || 100;
-    const cost = n * 5;
+    const cost = n * 4;
     if (p.gold < cost) return res('모병', '금이 부족하다. 병사 한 명도 값이 있다.');
     if (!A.hasAP(1)) return res('모병', '이번 달에는 더 움직일 수 없다.');
     const city = E.city(p.cityId);
-    const maxByFame = 100 + p.fame * 25 + city.dev * 40;
+    const maxByFame = Math.round((200 + p.fame * 40 + city.dev * 60) * E.troopCapMult());
     if (p.troops + n > maxByFame) return res('모병', '지금의 명성으로는 ' + maxByFame.toLocaleString() + '명 이상을 거느릴 수 없다. 더 큰 이름을 만들어야 한다.');
     spend(1); p.gold -= cost;
     E.addTroops(n);
@@ -696,13 +697,13 @@
     if (!E.adjacent(p.cityId, cityId)) return res('이동', '길이 닿지 않는다.');
     const from = E.cityDef(p.cityId);
     const to = E.cityDef(cityId);
-    const cost = 30 + Math.round((to.dev + 3) * 3);
+    const cost = 15 + Math.round(to.dev * 2);
     if (p.gold < cost) return res('이동', '노잣돈이 부족하다. (필요 ' + cost + '금)');
     p.gold -= cost;
-    spend(2);
+    spend(1);
     p.cityId = cityId;
     E.log(from.name + '에서 ' + to.name + '(으)로 이동했다.', 'normal');
-    if (E.chance(18) && p.hp > 10) {
+    if (E.chance(16) && p.hp > 10) {
       p.hp = E.clamp(p.hp - E.randInt(5, 14), 0, p.maxHp);
       E.log('길에서 도적을 만나 몸을 다쳤다.', 'bad');
       return res('이동', '<p>' + to.name + '에 도착했다. 길에서 도적을 만나 옷자락이 찢어졌다.</p><p class="dim small">체력 감소 · 금 -' + cost + '</p>');
@@ -875,6 +876,210 @@
       }
     });
     return { type: 'battle' };
+  };
+
+  /* ---------------- 인연: 실존 인물 만남 · 관계 ---------------- */
+  A.prefOf = function (cd) {
+    const t = cd.traits || [];
+    const has = arr => arr.some(x => t.indexOf(x) >= 0);
+    if (has(['간웅', '야심', '오만', '교활', '잔혹', '반골', '패왕지재'])) return 'li';
+    if (has(['신기', '모략', '기책', '통찰', '독사', '지모', '대국', '왕좌지재', '문재', '기모'])) return 'ji';
+    if (has(['천하무쌍', '맹장', '호장', '용장', '무신', '괴력', '호위', '기습', '수적', '호쾌', '강용', '혈기', '소패왕'])) return 'mu';
+    if (has(['인덕', '충한', '인재', '충정', '효성', '의협', '대현양사', '신앙'])) return 'ye';
+    return 'ui';
+  };
+  A.approaches = [
+    { id: 'ui', name: '의를 말한다', hint: '충절과 의리로 마음을 연다' },
+    { id: 'ji', name: '지략을 논한다', hint: '병법과 셈으로 관심을 끈다' },
+    { id: 'mu', name: '무용을 겨룬다', hint: '칼과 술로 가까워진다' },
+    { id: 'li', name: '실리를 내민다', hint: '금 60 · 값으로 말한다' },
+    { id: 'ye', name: '예를 갖춘다', hint: '공손함과 인덕으로 다가간다' }
+  ];
+  const APPRO_NAME = { ui: '의', ji: '지략', mu: '무용', li: '실리', ye: '예' };
+
+  function bondHtml(cd, charId, before) {
+    const aff = E.affection(charId);
+    const lv = E.bondLevel(charId);
+    const nxt = D.bondLevels.slice().reverse().find(l => l.at > aff);
+    let out = '<div class="bond-line"><b>' + lv.name + '</b> · 호감 ' + aff + (nxt ? ' <span class="dim">(다음 등급 ' + nxt.name + '까지 ' + (nxt.at - aff) + ')</span>' : ' <span class="dim">(최고 등급)</span>') + '</div>';
+    out += '<div class="hint">' + lv.perk + '</div>';
+    if (before !== lv.at) {
+      out += '<div class="bond-up">인연이 깊어졌다 — ' + lv.name + '. ' + lv.perk + '</div>';
+      E.applyEffects({ fame: 2 });
+      E.news(cd.name + '과(와) ' + lv.name + '의 인연을 맺었다.');
+      if (lv.at >= 90) {
+        E.applyEffects({ fame: 4 });
+        E.addTroops(300);
+        out += '<div class="bond-up">' + cd.name + E.josa(cd.name, 'i') + ' 내 앞에서 맹세했다. "이 목숨, 그대와 함께하겠소." 지원군 300명이 깃발 아래 모였다.</div>';
+        E.news(cd.name + E.josa(cd.name, 'i') + ' ' + E.state.player.name + '과(와) 생사지교를 맺었다.');
+      } else if (lv.at >= 70) {
+        out += '<div class="hint">이제 그에게 원조를 청할 수 있다. (인연 → 인연을 맺는다 → 원조를 청한다 · 6개월에 한 번)</div>';
+      }
+    }
+    return out;
+  }
+
+  A.befriend = function (charId, approach) {
+    const s = E.state, p = s.player;
+    const cd = D.chars.find(c => c.id === charId);
+    if (!cd) return res('만남', '그런 사람은 없다.');
+    if (!A.hasAP(1)) return res('만남', '이번 달에는 더 움직일 수 없다.');
+    const st = s.world.chars[charId];
+    if (!st || !st.alive) return res('만남', cd.name + '은(는) 이미 세상에 없다.');
+    if (approach === 'li' && p.gold < 60) return res('만남', '실리를 내밀려면 금 60이 필요하다.');
+    spend(1);
+    if (approach === 'li') p.gold -= 60;
+    const before = E.bondLevel(charId).at;
+    const pref = A.prefOf(cd);
+    const match = pref === approach;
+    let gain = E.randInt(5, 9) + Math.round(E.baseStat('charm') / 14);
+    if (match) gain += 6;
+    if (approach === 'li') gain += 2;
+    if (approach === 'mu') p.hp = E.clamp(p.hp - 4, 0, p.maxHp);
+    E.addAffection(charId, gain);
+    const prefName = APPRO_NAME[pref];
+    let text;
+    if (match) {
+      text = {
+        ui: '그는 내 말을 끝까지 들었다. "의를 말하는 자는 많지만, 의를 지키는 자는 적지." 그의 눈이 조금 부드러워졌다.',
+        ji: '지도 위에 손가락을 얹자 그는 고개를 끄덕였다. "그대와 나는 같은 것을 보고 있소."',
+        mu: '칼을 맞대고 술을 나눴다. 그는 웃으며 내 어깨를 두드렸다. "이 정도면 친구라 불러도 되겠군."',
+        li: '금을 밀자 그는 겉치레 없이 받았다. "값을 아는 자와는 말이 통하지."',
+        ye: '예를 갖추자 그는 한참 나를 보다가 답례했다. "이 난세에 예를 잊지 않는 이가 있군."'
+      }[pref];
+    } else {
+      text = {
+        ui: '그는 고개를 끄덕였지만, 눈은 다른 곳을 보고 있었다.',
+        ji: '말은 길었지만 그는 별로 관심이 없어 보였다.',
+        mu: '내가 내민 칼을 그는 잠시 보다가 지나갔다.',
+        li: '금은 받았지만, 표정은 여전히 딱딱했다.',
+        ye: '예는 갖췄지만, 그저 예일 뿐이었다.'
+      }[pref];
+    }
+    E.log(cd.name + '와(과) 시간을 보냈다. (호감 +' + gain + ')', 'good');
+    return res(cd.name + '와의 만남', '<p>' + text + '</p><p class="quote">"' + cd.quote + '"</p>' + bondHtml(cd, charId, before) + '<p class="dim small">호감도 +' + gain + (approach === 'li' ? ' · 금 -60' : '') + (match ? ' · 그는 이런 태도를 좋아한다' : ' · 다른 화법이라면 더 가까워질지도') + '</p>');
+  };
+
+  A.gift = function (charId) {
+    const s = E.state, p = s.player;
+    const cd = D.chars.find(c => c.id === charId);
+    if (!cd) return res('선물', '그런 사람은 없다.');
+    if (!A.hasAP(1)) return res('선물', '이번 달에는 더 움직일 수 없다.');
+    if (p.gold < 120) return res('선물', '선물할 금이 부족하다. (120금)');
+    spend(1); p.gold -= 120;
+    const before = E.bondLevel(charId).at;
+    const gain = E.randInt(7, 12) - (E.affection(charId) > 60 ? 2 : 0);
+    E.addAffection(charId, gain);
+    E.log(cd.name + '에게 선물을 보냈다. (호감 +' + gain + ')', 'good');
+    return res('선물', '<p>비단과 향, 그리고 그가 좋아할 만한 것을 골라 보냈다. 사신이 돌아와 말했다. "받으시고 웃으셨습니다."</p>' + bondHtml(cd, charId, before) + '<p class="dim small">호감도 +' + gain + ' · 금 -120</p>');
+  };
+
+  A.legendList = function () {
+    const s = E.state, p = s.player;
+    const here = p.cityId, near = E.neighbors(here);
+    return D.legends.map(id => {
+      const st = s.world.chars[id];
+      const cd = D.chars.find(c => c.id === id);
+      if (!st || !st.alive || !cd || st.player) return null;
+      const dist = st.city === here ? 'here' : (near.indexOf(st.city) >= 0 ? 'near' : 'far');
+      return { id: id, name: cd.name, title: cd.title || '', city: st.city, cityName: E.cityDef(st.city).name, faction: E.factionName(st.faction), aff: E.affection(id), level: E.bondLevel(id).name, dist: dist };
+    }).filter(Boolean).sort((a, b) => {
+      const rank = d => (d === 'here' ? 0 : d === 'near' ? 1 : 2);
+      return rank(a.dist) - rank(b.dist) || b.aff - a.aff || a.name.localeCompare(b.name);
+    });
+  };
+
+  A.seekLegend = function (charId) {
+    const s = E.state, p = s.player;
+    const cd = D.chars.find(c => c.id === charId);
+    const st = s.world.chars[charId];
+    if (!cd || !st) return res('방문', '그런 인물은 없다.');
+    if (!st.alive) return res('방문', cd.name + '은(는) 이미 세상에 없다.');
+    if (!A.hasAP(1)) return res('방문', '이번 달에는 더 움직일 수 없다.');
+    const near = E.neighbors(p.cityId);
+    if (st.city !== p.cityId && near.indexOf(st.city) < 0) {
+      return res('방문', '<p>' + cd.name + '은(는) <b>' + E.cityDef(st.city).name + '</b>에 있다. 여기서는 길이 닿지 않는다.</p><p class="dim small">그곳으로 가려면 여러 달을 걸어야 한다. 중간 도시를 거쳐 가라.</p>');
+    }
+    let travelNote = '';
+    if (st.city !== p.cityId) {
+      const to = E.cityDef(st.city);
+      const cost = 15 + Math.round(to.dev * 2);
+      if (p.gold < cost) return res('방문', '노잣돈이 부족하다. (필요 ' + cost + '금)');
+      p.gold -= cost;
+      p.cityId = st.city;
+      travelNote = '<p>' + E.cityDef(p.cityId).name + '에 닿았다. ' + to.desc + '</p>';
+    }
+    spend(1);
+    const before = E.bondLevel(charId).at;
+    const gain = E.randInt(9, 15) + Math.round(E.baseStat('charm') / 12);
+    E.addAffection(charId, gain);
+    E.log(cd.name + '을(를) 찾아가 만났다. (호감 +' + gain + ')', 'good');
+    let greet = E.pick(D.greetings);
+    return res(cd.name + '을(를) 찾아가다', travelNote +
+      '<p>' + cd.name + '은(는) ' + (cd.title ? cd.title + '의 자리에서 ' : '') + '나를 맞았다.</p><p class="quote">"' + greet + '"</p>' +
+      '<p>한나절을 이야기했다. ' + cd.name + '의 ' + (cd.desc || '').split('.')[0] + '.</p>' +
+      bondHtml(cd, charId, before) + '<p class="dim small">호감도 +' + gain + ' · 행동 1</p>');
+  };
+
+  A.canRequestAid = function (charId) {
+    const p = E.state.player;
+    if (E.affection(charId) < 70) return false;
+    const last = (p.aidAsked || {})[charId] || 0;
+    return E.monthIndex() - last >= 6;
+  };
+
+  A.requestAid = function (charId) {
+    const s = E.state, p = s.player;
+    const cd = D.chars.find(c => c.id === charId);
+    if (!cd) return res('원조', '그런 사람은 없다.');
+    if (E.affection(charId) < 70) return res('원조', cd.name + '과(와)는 아직 그런 부탁을 할 사이가 아니다. (막역지우 · 호감 70)');
+    if (!A.hasAP(1)) return res('원조', '이번 달에는 더 움직일 수 없다.');
+    if (!A.canRequestAid(charId)) return res('원조', cd.name + '에게 원조를 청한 지 얼마 되지 않았다. (6개월에 한 번)');
+    spend(1);
+    p.aidAsked = p.aidAsked || {};
+    p.aidAsked[charId] = E.monthIndex();
+    const kind = E.pick(['troops', 'gold', 'food']);
+    let html = '';
+    if (kind === 'troops') {
+      const t = E.randInt(150, 320);
+      E.addTroops(t);
+      p.morale = E.clamp(p.morale + 4, 0, 100);
+      html = '<p>' + cd.name + '은(는) 편지를 써서 부하를 불렀다. "내 이름으로 보내는 병사들이오. 잃지 마시오."</p><p class="dim small">병력 +' + t + ' · 사기 +4</p>';
+    } else if (kind === 'gold') {
+      const g = E.randInt(220, 420);
+      p.gold += g;
+      html = '<p>' + cd.name + '은(는) 말없이 궤짝을 밀어냈다. "값을 묻지 마시오. 나중에 갚으시오."</p><p class="dim small">금 +' + g + '</p>';
+    } else {
+      const f = E.randInt(30, 65);
+      p.food += f;
+      html = '<p>' + cd.name + '은(는) 수레를 세워 보냈다. "굶는 군대는 싸우지 못하지."</p><p class="dim small">병량 +' + f + ' 섬</p>';
+    }
+    E.addAffection(charId, 3);
+    E.log(cd.name + '에게 원조를 청했다.', 'good');
+    return res(cd.name + '의 원조', html + '<p class="dim small">호감 +3 · 6개월에 한 번 청할 수 있다.</p>');
+  };
+
+  /* ---------------- 전략 중점 ---------------- */
+  A.focusWork = function () {
+    const s = E.state;
+    if (!A.hasAP(1)) return res('전략 중점', '이번 달에는 더 움직일 수 없다.');
+    const st = E.focusState();
+    spend(1);
+    if (st.current) {
+      const def = E.focusDef(st.current);
+      const done = E.advanceFocusProgress(1);
+      if (done) return res('중점 완수', '<p>「' + def.name + '」이(가) 완성되었다. 세상이 조금씩 다른 모양이 된다.</p><p class="dim small">' + def.detail + '</p>');
+      return res('중점에 매진', '<p>「' + (def ? def.name : '중점') + '」에 매달렸다. 밤새 문서와 지도를 펼쳐두었다.</p><p class="dim small">진척 +1 · ' + E.focusProgressPct() + '%</p>');
+    }
+    st.points = Math.min(9, (st.points || 0) + 1);
+    return res('중점 정비', '<p>관아에 앉아 사람을 만나고, 형편을 챙겼다. 다음 중점을 세울 힘이 모인다.</p><p class="dim small">중점 포인트 +1 (보유 ' + st.points + ')</p>');
+  };
+
+  /* 행동 뒤 수시 사건 · 인연 조우 */
+  A.afterAction = function () {
+    if (!E.state || E.state.mode !== 'play') return;
+    E.rollQuickEvent();
+    E.rollEncounter();
   };
 
   global.A = A;

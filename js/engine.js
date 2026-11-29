@@ -143,7 +143,7 @@
     const player = {
       id: 'player', name: opt.name || '무명', courtesy: opt.courtesy || '',
       gender: opt.gender || 'm', birthYear: now - (opt.age || 22),
-      lifespan: E.randInt(52, 74),
+      lifespan: E.randInt(58, 80),
       origin: origin.id, originName: origin.name,
       stats: stats,
       hp: 100, maxHp: 100, injury: 0,
@@ -155,7 +155,7 @@
       items: [], traits: origin.traits.slice(),
       spouseId: null, children: [], sworn: [], kills: 0,
       battlesWon: 0, battlesLost: 0, missions: 0, generation: 1,
-      flags: {}, lastMarket: {}, apMax: 3
+      flags: {}, lastMarket: {}, apMax: 3, aidAsked: {}
     };
 
     const world = { cities: {}, factions: {}, chars: {}, flags: {}, news: [] };
@@ -203,10 +203,12 @@
 
 
     const s = {
-      v: 1, year: 184, month: 2, turn: 0, ap: 3,
+      v: 2, year: 184, month: 2, turn: 0, ap: 3,
       player: player, world: world, relations: {}, log: [], history: [],
       pending: [], mode: 'play', death: null, fired: {}, rngUsed: [],
-      stats: { battles: 0, wins: 0, kills: 0, months: 0 }, settings: { sound: true, bgm: false }
+      focus: { points: 1, done: [], current: null, progress: 0, log: [] },
+      stats: { battles: 0, wins: 0, kills: 0, months: 0 },
+      settings: { sound: true, bgm: false }
     };
     E.state = s;
     // 시작 인연: 출신에 따른 기본 관계
@@ -259,8 +261,8 @@
     p.courtesy = c.hanja || '';
     p.gender = c.gender;
     p.birthYear = c.birth;
-    p.lifespan = E.randInt(56, 78);
-    if (c.death && c.death - c.birth > 30) p.lifespan = c.death - c.birth + E.randInt(-2, 6);
+    p.lifespan = E.randInt(62, 84);
+    if (c.death && c.death - c.birth > 30) p.lifespan = c.death - c.birth + E.randInt(0, 8);
     p.origin = 'preset';
     p.originName = '실존 인물';
     p.stats = Object.assign({}, c.stats);
@@ -320,6 +322,21 @@
     if (eff.power) for (const k in eff.power) { if (s.world.factions[k]) s.world.factions[k].power = E.clamp(s.world.factions[k].power + eff.power[k], 0, 2000); }
     if (eff.relation) for (const k in eff.relation) { if (s.world.factions[k]) s.world.factions[k].relation = E.clamp(s.world.factions[k].relation + eff.relation[k], -100, 100); }
     if (eff.dev) for (const k in eff.dev) { const c = s.world.cities[k]; if (c) c.dev = E.clamp(c.dev + eff.dev[k], 1, 12); }
+    if (eff.order) { const c = s.world.cities[p.cityId]; if (c) c.order = E.clamp(c.order + eff.order, 0, 100); }
+    if (eff.orderAll) {
+      D.cities.forEach(cd => {
+        const c = s.world.cities[cd.id];
+        if (!c) return;
+        if (p.factionId ? c.owner === p.factionId : cd.id === p.cityId) c.order = E.clamp(c.order + eff.orderAll, 0, 100);
+      });
+    }
+    if (eff.wallsAll) {
+      D.cities.forEach(cd => {
+        const c = s.world.cities[cd.id];
+        if (!c) return;
+        if (p.factionId ? c.owner === p.factionId : cd.id === p.cityId) c.walls = E.clamp(c.walls + eff.wallsAll, 1, 12);
+      });
+    }
     if (eff.troopsCity) for (const k in eff.troopsCity) { const c = s.world.cities[k]; if (c) c.troops = Math.max(0, c.troops + eff.troopsCity[k]); }
     if (eff.leader) for (const k in eff.leader) { if (s.world.factions[k]) s.world.factions[k].leader = eff.leader[k]; }
     if (eff.spouse) E.marry(eff.spouse, true);
@@ -408,10 +425,10 @@
     if (!check) return 100;
     const p = E.state.player;
     const stat = E.baseStat(check.stat || 'intel');
-    let chance = 50 + (stat - check.dc) * 2.2 + (p.fame - p.infamy) * 0.12;
-    if (p.hp < 35) chance -= 12;
+    let chance = 56 + (stat - check.dc) * 2.2 + (p.fame - p.infamy) * 0.12;
+    if (p.hp < 30) chance -= 8;
     if (check.bonus) chance += check.bonus;
-    return E.clamp(Math.round(chance), 10, 95);
+    return E.clamp(Math.round(chance), 15, 95);
   };
   E.rollCheck = function (check) { return E.chance(E.checkOdds(check)); };
 
@@ -452,11 +469,13 @@
     s.turn += 1; s.stats.months += 1;
     s.ap = s.player.apMax || 3;
 
+    E.tickFocus();
     E.monthlyEconomy();
     E.monthlyHealth();
     E.monthlyFamily();
     E.monthlyWorld();
-    if (!opt.noRandom) E.rollRandomEvent();
+    E.bondMonthlyAid();
+    if (!opt.noRandom) { E.rollRandomEvent(); E.rollEncounter(); }
     E.checkTimeline();
     E.checkUnification();
     E.changed();
@@ -483,58 +502,63 @@
     let income = 0, expense = 0;
     let foodGain = 0, foodUse = 0;
 
-    // 봉급 / 통치 수입
+    // 봉급 / 통치 수입 (초반 생계가 빡빡하지 않도록 여유를 둔다)
     if (p.path === 'officer' && p.factionId) {
-      income += 40 + p.rankLevel * 35;
+      income += 60 + p.rankLevel * 40;
     } else if (p.path === 'governor') {
       const c = E.city(p.cityId);
       if (c && c.owner === p.factionId) {
-        income += Math.round(c.dev * 14 + c.order * 0.6);
-        foodGain += Math.round(c.dev * 3.2);
-      } else income += 60;
+        income += Math.round(c.dev * 16 + c.order * 0.8);
+        foodGain += Math.round(c.dev * 4);
+      } else income += 90;
     } else if (p.path === 'lord') {
       const cities = E.factionCities(p.factionId);
       cities.forEach(cid => {
         const c = E.city(cid);
-        income += Math.round(c.dev * 11 + c.order * 0.5);
-        foodGain += Math.round(c.dev * 2.6);
+        income += Math.round(c.dev * 13 + c.order * 0.6);
+        foodGain += Math.round(c.dev * 3.2);
       });
-      if (!cities.length) income += 30;
+      if (!cities.length) income += 40;
     } else if (p.path === 'merchant') {
-      income += 20 + Math.round(p.stats.politics * 0.8);
+      income += 40 + Math.round(p.stats.politics * 1.2);
     } else if (p.path === 'bandit') {
-      income += E.randInt(0, 40);
-      if (E.chance(20)) { income += 50; E.news('산적들이 마을을 털어 곡식을 가져왔다.'); }
+      income += E.randInt(10, 50);
+      if (E.chance(20)) { income += 60; E.news('산적들이 마을을 털어 곡식을 가져왔다.'); }
     } else {
-      income += E.randInt(5, 25);
+      income += E.randInt(15, 35);
     }
 
     // 생활비
-    expense += 12;
-    // 군대 유지
+    expense += 10;
+    // 군대 유지 (중점·인연으로 더 줄어든다)
+    const cb = E.combatBonus();
     if (p.troops > 0) {
-      expense += Math.round(p.troops * 0.05);
-      foodUse += Math.ceil(p.troops / 100);
+      expense += Math.round(p.troops * 0.03 * Math.max(0.5, 1 + (cb.upkeep || 0)));
+      foodUse += Math.ceil(p.troops / 200);
     }
     // 가족 부양
-    if (p.spouseId) expense += 15;
-    expense += p.children.length * 8;
+    if (p.spouseId) expense += 12;
+    expense += p.children.length * 6;
+
+    // 전략 중점 · 인연의 매달 수입
+    const fm = E.focusMonthly();
+    income += fm.gold; foodGain += fm.food;
 
     p.gold += income - expense;
     p.food += foodGain - foodUse;
 
     if (p.gold < 0) {
       p.gold = 0;
-      p.morale = E.clamp(p.morale - 8, 0, 100);
+      p.morale = E.clamp(p.morale - 5, 0, 100);
       p.infamy = E.clamp(p.infamy + 1, 0, 100);
-      if (p.troops > 0) E.addTroops(-Math.round(p.troops * 0.05));
+      if (p.troops > 0) E.addTroops(-Math.round(p.troops * 0.03));
       E.log('자금이 바닥났다. 병사들이 수군거리고, 몇몇은 밤에 사라졌다.', 'bad');
     }
     if (p.food < 0) {
       p.food = 0;
-      p.morale = E.clamp(p.morale - 12, 0, 100);
-      p.hp = E.clamp(p.hp - 5, 0, p.maxHp);
-      if (p.troops > 0) E.addTroops(-Math.round(p.troops * 0.08));
+      p.morale = E.clamp(p.morale - 6, 0, 100);
+      p.hp = E.clamp(p.hp - 3, 0, p.maxHp);
+      if (p.troops > 0) E.addTroops(-Math.round(p.troops * 0.05));
       E.log('군량이 떨어졌다. 굶주린 병사들이 말을 잡아먹었다.', 'bad');
     }
   };
@@ -550,17 +574,17 @@
       if (p.injury <= 0) { p.injury = 0; E.log('상처가 아물었다. 흉터는 남았다.', 'good'); }
     }
     // 질병
-    let sickChance = 2 + (age > 50 ? (age - 50) * 0.8 : 0) + (p.hp < 35 ? 8 : 0);
+    let sickChance = 1.2 + (age > 55 ? (age - 55) * 0.6 : 0) + (p.hp < 30 ? 5 : 0);
     if (E.chance(sickChance)) {
-      p.hp = E.clamp(p.hp - E.randInt(6, 16), 0, p.maxHp);
+      p.hp = E.clamp(p.hp - E.randInt(4, 11), 0, p.maxHp);
       E.log('몸이 무겁다. 열이 오른다. 며칠을 앓았다.', 'bad');
     }
     // 노화와 수명
-    if (age >= 45) {
-      const over = age - 45;
-      let deathChance = over * 0.35;
-      if (age > p.lifespan) deathChance += (age - p.lifespan) * 3;
-      if (p.hp < 30) deathChance += 8;
+    if (age >= 50) {
+      const over = age - 50;
+      let deathChance = over * 0.22;
+      if (age > p.lifespan) deathChance += (age - p.lifespan) * 2;
+      if (p.hp < 25) deathChance += 5;
       if (E.chance(deathChance)) {
         E.die('병');
         return;
@@ -635,7 +659,7 @@
       m.silk = E.clamp(Math.round(m.silk + E.randInt(-10, 10)), 55, 195);
     });
     // AI 세력 확장 (189년 이후)
-    if (s.year >= 189 && E.chance(22)) E.aiExpand();
+    if (s.year >= 189 && E.chance(16)) E.aiExpand();
     // 인물 이동 (소폭)
     if (E.chance(15)) {
       const alive = D.chars.filter(c => s.world.chars[c.id].alive && c.faction && c.faction !== 'neutral' && s.world.chars[c.id].faction === c.faction);
@@ -667,7 +691,7 @@
     const def = E.city(t.to);
     const atkPower = atk.troops * 0.6 + f.power * 3;
     const defPower = def.troops * 1.4 + (s.world.factions[def.owner] ? s.world.factions[def.owner].power * 2 : 0) + def.walls * 80;
-    if (atkPower > defPower * 1.15 && E.chance(55)) {
+    if (atkPower > defPower * 1.2 && E.chance(45)) {
       const prev = def.owner;
       if (prev === s.player.factionId && s.player.cityId === t.to) {
         def.attackFaction = fid;
@@ -752,12 +776,15 @@
   };
 
   /* ---------------- 랜덤 사건 ---------------- */
+  E.eventPool = function () {
+    return D.randomEvents.concat(D.quickEvents || []);
+  };
   E.rollRandomEvent = function () {
     const s = E.state;
     if (s.pending.length > 0) return;
-    const pct = s.player.path === 'wanderer' ? 50 : 42;
+    const pct = s.player.path === 'wanderer' ? 62 : 55;
     if (!E.chance(pct)) return;
-    const pool = D.randomEvents.filter(e => !e.cond || e.cond(s));
+    const pool = E.eventPool().filter(e => !e.cond || e.cond(s));
     if (!pool.length) return;
     const recent = s.recentEvents || (s.recentEvents = []);
     const fresh = pool.filter(e => recent.indexOf(e.id) < 0);
@@ -766,12 +793,62 @@
     let r = E.rand() * total, pickEv = list[0];
     for (const e of list) { r -= (e.w || 1); if (r <= 0) { pickEv = e; break; } }
     recent.push(pickEv.id);
-    if (recent.length > 8) recent.shift();
+    if (recent.length > 10) recent.shift();
     s.pending.push('RANDOM:' + pickEv.id);
   };
 
   E.getRandomEvent = function (id) {
-    return D.randomEvents.find(e => e.id === id) || null;
+    return E.eventPool().find(e => e.id === id) || null;
+  };
+
+  /* 행동 직후 수시로 일어나는 잔사건 (HOI의 팝업처럼) */
+  E.rollQuickEvent = function () {
+    const s = E.state;
+    if (!s || s.mode !== 'play') return;
+    if (s.pending.length > 0) return;
+    if (!E.chance(24)) return;
+    const pool = (D.quickEvents || []).filter(e => !e.cond || e.cond(s));
+    if (!pool.length) return;
+    const recent = s.recentEvents || (s.recentEvents = []);
+    const fresh = pool.filter(e => recent.indexOf(e.id) < 0);
+    const list = fresh.length ? fresh : pool;
+    const total = list.reduce((a, e) => a + (e.w || 1), 0);
+    let r = E.rand() * total, pickEv = list[0];
+    for (const e of list) { r -= (e.w || 1); if (r <= 0) { pickEv = e; break; } }
+    recent.push(pickEv.id);
+    if (recent.length > 10) recent.shift();
+    s.pending.push('RANDOM:' + pickEv.id);
+  };
+
+  /* ---------------- 이름난 인물 조우 ---------------- */
+  E.getEncounter = function (id) { return (D.encounters || []).find(e => e.id === id); };
+  E.encounterPool = function () {
+    const s = E.state;
+    return (D.encounters || []).filter(e => {
+      const st = s.world.chars[e.charId];
+      if (!st || !st.alive || st.player) return false;
+      if (E.affection(e.charId) >= 92) return false;
+      if (e.cond && !e.cond(s)) return false;
+      return true;
+    });
+  };
+  E.rollEncounter = function (force) {
+    const s = E.state;
+    if (!s || s.mode !== 'play') return;
+    if (s.pending.length > 0 && !force) return;
+    const pool = E.encounterPool();
+    if (!pool.length) return;
+    const chance = force ? 100 : E.clamp(12 + s.player.fame * 0.5, 12, 58) + (E.focusBonus().encounterBonus || 0);
+    if (!E.chance(chance)) return;
+    const recent = s.recentEncounters || (s.recentEncounters = []);
+    const fresh = pool.filter(e => recent.indexOf(e.id) < 0);
+    const list = fresh.length ? fresh : pool;
+    const total = list.reduce((a, e) => a + (e.w || 1), 0);
+    let r = E.rand() * total, pickEv = list[0];
+    for (const e of list) { r -= (e.w || 1); if (r <= 0) { pickEv = e; break; } }
+    recent.push(pickEv.id);
+    if (recent.length > 6) recent.shift();
+    s.pending.push('MEET:' + pickEv.id);
   };
 
   /* ---------------- 시장 ---------------- */
@@ -910,11 +987,24 @@
       if (!s.market) s.market = {};
       if (!s.pending) s.pending = [];
       if (!s.relations) s.relations = {};
+      E.migrate(s);
       E.toast('불러왔습니다', 'good');
       E.changed();
       return true;
     } catch (e) { return false; }
   };
+  E.migrate = function (s) {
+    if (!s) return s;
+    s.v = 2;
+    if (!s.focus) s.focus = { points: 1, done: [], current: null, progress: 0, log: [] };
+    if (!s.focus.done) s.focus.done = [];
+    if (!s.focus.log) s.focus.log = [];
+    if (!s.player.aidAsked) s.player.aidAsked = {};
+    if (!s.relations) s.relations = {};
+    if (!s.recentEvents) s.recentEvents = [];
+    return s;
+  };
+
   E.hasAnySave = function () {
     return ['auto', 1, 2, 3].some(sl => { try { return !!localStorage.getItem(SAVE_PREFIX + sl); } catch (e) { return false; } });
   };
@@ -966,6 +1056,194 @@
     const map = { i: ['이', '가'], eun: ['은', '는'], eul: ['을', '를'], wa: ['과', '와'], ro: ['으로', '로'] };
     const pair = map[type] || map.i;
     return pair[withJong ? 0 : 1];
+  };
+
+  /* ============================================================
+     전략 중점 (Hearts of Iron 스타일) · 인연 · 천하 정세
+     ============================================================ */
+  E.focusState = function () {
+    const s = E.state;
+    if (!s) return { points: 0, done: [], current: null, progress: 0, log: [] };
+    if (!s.focus) s.focus = { points: 1, done: [], current: null, progress: 0, log: [] };
+    if (!s.focus.done) s.focus.done = [];
+    if (!s.focus.log) s.focus.log = [];
+    return s.focus;
+  };
+  E.focusDef = function (id) { return D.focusTree.find(f => f.id === id) || null; };
+  E.hasFocus = function (id) { return E.focusState().done.indexOf(id) >= 0; };
+  E.focusAvailable = function (id) {
+    const f = E.focusDef(id);
+    if (!f) return false;
+    const st = E.focusState();
+    if (st.done.indexOf(id) >= 0) return false;
+    return (f.req || []).every(r => st.done.indexOf(r) >= 0);
+  };
+
+  /* 완료된 중점의 지속 효과를 모은다 */
+  E.focusBonus = function () {
+    const out = { attackMult: 0, upkeepMult: 0, siegeMult: 0, recruitBonus: 0, diplomacyBonus: 0, foodMonth: 0, goldMonth: 0, troopCap: 0, drillBonus: 0, encounterBonus: 0 };
+    if (!E.state) return out;
+    const st = E.focusState();
+    st.done.forEach(id => {
+      const f = E.focusDef(id);
+      if (!f || !f.eff) return;
+      Object.keys(out).forEach(k => { if (typeof f.eff[k] === 'number') out[k] += f.eff[k]; });
+    });
+    return out;
+  };
+  E.focusMonthly = function () {
+    const b = E.focusBonus();
+    return { gold: b.goldMonth || 0, food: b.foodMonth || 0 };
+  };
+
+  E.startFocus = function (id) {
+    const st = E.focusState();
+    const f = E.focusDef(id);
+    if (!f) return { ok: false, msg: '없는 중점이다.' };
+    if (st.done.indexOf(id) >= 0) return { ok: false, msg: '이미 완료한 중점이다.' };
+    if (!E.focusAvailable(id)) {
+      const need = (f.req || []).map(r => E.focusDef(r)).filter(Boolean).map(x => x.name).join(', ');
+      return { ok: false, msg: '선행 중점이 필요하다: ' + need };
+    }
+    if (st.current === id) return { ok: false, msg: '이미 진행 중이다.' };
+    if (st.current) {
+      const cur = E.focusDef(st.current);
+      return { ok: false, msg: '이미 ' + (cur ? cur.name : '다른 중점') + '을(를) 진행 중이다.' };
+    }
+    if (st.points < f.cost) return { ok: false, msg: '중점 포인트가 부족하다. (필요 ' + f.cost + ' · 보유 ' + st.points + ')' };
+    st.points -= f.cost;
+    st.current = id;
+    st.progress = 0;
+    E.log('전략 중점 「' + f.name + '」에 착수했다.', 'good');
+    E.changed();
+    return { ok: true, msg: f.name + '에 착수했다. 매달 조금씩 진척된다.' };
+  };
+
+  E.advanceFocusProgress = function (n) {
+    const st = E.focusState();
+    if (!st.current) return false;
+    const f = E.focusDef(st.current);
+    if (!f) { st.current = null; return false; }
+    st.progress = (st.progress || 0) + (n || 1);
+    if (st.progress >= f.cost) {
+      // 완료
+      st.done.push(f.id);
+      st.current = null;
+      st.progress = 0;
+      st.log.push({ id: f.id, y: E.state.year, m: E.state.month });
+      const one = {};
+      const eff = f.eff || {};
+      ['fame', 'stat', 'power', 'relation', 'orderAll', 'wallsAll', 'order'].forEach(k => { if (eff[k] !== undefined) one[k] = eff[k]; });
+      if (Object.keys(one).length) E.applyEffects(one);
+      E.log('전략 중점 「' + f.name + '」을(를) 완수했다.', 'good');
+      E.news(E.state.player.name + '의 세력이 「' + f.name + '」을(를) 이루었다.');
+      E.toast('중점 완료 — ' + f.name, 'good');
+      E.changed();
+      return true;
+    }
+    E.changed();
+    return false;
+  };
+
+  E.tickFocus = function () {
+    const st = E.focusState();
+    st.points = Math.min(9, (st.points || 0) + 1);
+    if (st.current) E.advanceFocusProgress(1);
+  };
+
+  E.focusProgressPct = function () {
+    const st = E.focusState();
+    if (!st.current) return 0;
+    const f = E.focusDef(st.current);
+    if (!f) return 0;
+    return E.clamp(Math.round((st.progress || 0) / f.cost * 100), 0, 100);
+  };
+
+  /* ---------------- 인연 등급과 혜택 ---------------- */
+  E.bondLevel = function (id) {
+    const a = E.affection(id);
+    for (const lv of D.bondLevels) if (a >= lv.at) return lv;
+    return D.bondLevels[D.bondLevels.length - 1];
+  };
+  E.bondCount = function (at) {
+    return D.legends.filter(id => E.affection(id) >= at).length;
+  };
+  E.swornBonus = function () { return (E.state.player.sworn || []).length; };
+
+  /* 전투·경제·등용에 적용되는 인연 혜택 */
+  E.combatBonus = function () {
+    const fb = E.focusBonus();
+    if (!E.state) return { attack: 1, upkeep: 0, siege: 0, command: 0, support: 0 };
+    const b90 = E.bondCount(90), b70 = E.bondCount(70), b50 = E.bondCount(50);
+    const command = Math.min(10, b50 * 1 + b70 * 1 + b90 * 1 + E.swornBonus() * 2);
+    const support = Math.min(26, b90 * 8 + b70 * 4 + E.swornBonus() * 4);
+    return {
+      attack: 1 + (fb.attackMult || 0) + Math.min(0.2, b90 * 0.02),
+      upkeep: fb.upkeepMult || 0,
+      siege: fb.siegeMult || 0,
+      command: command,
+      support: support
+    };
+  };
+
+  E.recruitBonusPct = function () {
+    const fb = E.focusBonus();
+    return (fb.recruitBonus || 0) + Math.min(20, E.bondCount(30) * 2);
+  };
+  E.troopCapMult = function () { return 1 + (E.focusBonus().troopCap || 0); };
+  E.diplomacyBonusPct = function () { return E.focusBonus().diplomacyBonus || 0; };
+
+  /* 높은 인연의 인물이 매달 원조를 보낸다 */
+  E.bondMonthlyAid = function () {
+    const s = E.state, p = s.player;
+    const allies = D.legends.filter(id => E.affection(id) >= 70 && s.world.chars[id] && s.world.chars[id].alive);
+    if (!allies.length) return;
+    if (!E.chance(Math.min(50, 10 + allies.length * 7))) return;
+    const id = E.pick(allies);
+    const c = D.chars.find(x => x.id === id);
+    const kind = E.pick(['gold', 'food', 'troops']);
+    if (kind === 'gold') {
+      const g = E.randInt(90, 240);
+      p.gold += g;
+      E.log(c.name + '이(가) 사신을 보내 금 ' + g + '을 전했다. "이 난세에 혼자 서지 마시오."', 'good');
+    } else if (kind === 'food') {
+      const f = E.randInt(15, 38);
+      p.food += f;
+      E.log(c.name + '이(가) 군량 ' + f + '섬을 보냈다. 성문 앞에 수레가 늘어섰다.', 'good');
+    } else {
+      const t = E.randInt(60, 150);
+      E.addTroops(t);
+      E.log(c.name + '이(가) 병사 ' + t + '명을 보냈다. "내 이름을 걸고 보낸 사람들이오."', 'good');
+    }
+    E.toast(c.name + '의 원조', 'good');
+  };
+
+  E.monthIndex = function () { const s = E.state; return s.year * 12 + s.month; };
+
+  /* ---------------- 천하 정세 ---------------- */
+  E.factionStats = function (fid) {
+    const cities = E.factionCities(fid);
+    const f = E.state ? E.state.world.factions[fid] : null;
+    if (!cities.length) return { cities: 0, troops: 0, order: 0, walls: 0, dev: 0, stability: 0, defense: 0, power: f ? f.power : 0 };
+    let troops = 0, order = 0, walls = 0, dev = 0;
+    cities.forEach(cid => {
+      const c = E.city(cid);
+      troops += c.troops; order += c.order; walls += c.walls; dev += c.dev;
+    });
+    const n = cities.length;
+    const power = f ? f.power : 0;
+    const stability = E.clamp(Math.round(order / n * 0.7 + Math.min(30, power / 50)), 0, 100);
+    const defense = E.clamp(Math.round(troops / Math.max(1, n) / 60 + walls / n * 7 + dev / n * 3), 0, 100);
+    return { cities: n, troops, order: Math.round(order / n), walls: Math.round(walls / n * 10) / 10, dev: Math.round(dev / n * 10) / 10, stability, defense, power };
+  };
+  E.powerRanking = function () {
+    const ids = Object.keys(D.factions).filter(f => f !== 'neutral' && E.factionCities(f).length > 0);
+    return ids.map(f => ({ id: f, power: E.power(f), cities: E.factionCities(f).length }))
+      .sort((a, b) => (b.power + b.cities * 40) - (a.power + a.cities * 40));
+  };
+  E.homeFaction = function () {
+    const p = E.state.player;
+    return p.factionId || E.ownerOf(p.cityId);
   };
 
   global.E = E;

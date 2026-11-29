@@ -27,42 +27,42 @@
   D.origins = [
     {
       id: 'noble', name: '명문 세가', desc: '대대로 관직을 지낸 가문. 금은 넉넉하고 이름이 있다.',
-      stats: { politics: 8, charm: 6, intel: 4 }, gold: 900, food: 55, fame: 22, infamy: 0,
+      stats: { politics: 8, charm: 6, intel: 4 }, gold: 1600, food: 90, fame: 22, infamy: 0,
       startTitle: '세가의 자제', traits: ['명문'], quote: '가문의 이름이 곧 너의 갑옷이다.'
     },
     {
       id: 'fallen', name: '몰락한 사족', desc: '한때 이름 있던 집안이었다. 책은 남았고, 재산은 없다.',
-      stats: { intel: 8, politics: 5, charm: 3 }, gold: 220, food: 40, fame: 10, infamy: 0,
+      stats: { intel: 8, politics: 5, charm: 3 }, gold: 600, food: 70, fame: 10, infamy: 0,
       startTitle: '몰락한 선비', traits: ['학식'], quote: '남은 것은 책과 자존심뿐이다.'
     },
     {
       id: 'frontier', name: '변방 무사', desc: '서량의 바람과 피를 맞고 자란 사내. 싸움은 몸이 기억한다.',
-      stats: { might: 10, command: 6, intel: 2 }, gold: 120, food: 45, fame: 8, infamy: 2,
+      stats: { might: 10, command: 6, intel: 2 }, gold: 520, food: 75, fame: 8, infamy: 2,
       startTitle: '변방의 무사', traits: ['기마'], quote: '말 위에서 태어나 말 위에서 죽는다.'
     },
     {
       id: 'merchant', name: '상인 집안', desc: '값을 아는 눈과, 사람을 아는 혀를 물려받았다.',
-      stats: { politics: 6, charm: 6, intel: 4 }, gold: 1600, food: 80, fame: 6, infamy: 3,
+      stats: { politics: 6, charm: 6, intel: 4 }, gold: 2600, food: 120, fame: 6, infamy: 3,
       startTitle: '상단의 젊은 주인', traits: ['상재'], quote: '세상 모든 것은 값이 매겨져 있다.'
     },
     {
       id: 'knight', name: '협객', desc: '의를 위해 칼을 뽑는 떠돌이. 거리에서 이름이 알려져 있다.',
-      stats: { might: 6, charm: 8, command: 3 }, gold: 300, food: 40, fame: 14, infamy: 4,
+      stats: { might: 6, charm: 8, command: 3 }, gold: 720, food: 70, fame: 14, infamy: 4,
       startTitle: '떠돌이 협객', traits: ['의협'], quote: '약한 자를 지키는 칼이라면 되었다.'
     },
     {
       id: 'farmer', name: '농민 출신', desc: '흙을 일구며 자라 몸이 단단하다. 세상은 넓고, 너는 무명이다.',
-      stats: { might: 5, command: 3, intel: 3, politics: 2 }, gold: 60, food: 110, fame: 3, infamy: 0,
+      stats: { might: 5, command: 3, intel: 3, politics: 2 }, gold: 420, food: 160, fame: 3, infamy: 0,
       startTitle: '무명의 백성', traits: ['근골'], quote: '흉년만 아니면 살 만한 세상이었다.'
     },
     {
       id: 'rebel', name: '황건 잔당', desc: '노란 수건을 두르고 봉기했으나 살아남았다. 이제 숨을 곳을 찾는다.',
-      stats: { might: 5, command: 6, charm: 2 }, gold: 200, food: 55, fame: 5, infamy: 16,
+      stats: { might: 5, command: 6, charm: 2 }, gold: 640, food: 85, fame: 5, infamy: 16,
       startTitle: '쫓기는 반군', traits: ['반골'], quote: '하늘이 죽는다 해도 우리는 살아남는다.'
     },
     {
       id: 'scribe', name: '군리(군중 서기)', desc: '관아의 문서를 다루며 세상의 이면을 읽었다.',
-      stats: { intel: 7, politics: 7, charm: 4 }, gold: 340, food: 45, fame: 9, infamy: 1,
+      stats: { intel: 7, politics: 7, charm: 4 }, gold: 820, food: 75, fame: 9, infamy: 1,
       startTitle: '군중 서기', traits: ['문재'], quote: '문서 한 장이 사람 목숨을 바꾼다.'
     }
   ];
@@ -279,14 +279,407 @@
     { lv: 6, name: '대장군', merit: 320, fame: 92 }
   ];
 
-  /* ---------------- 장소 ---------------- */
+  /* ---------------- 장소 (핵심 5개 메뉴) ---------------- */
   D.places = [
-    { id: 'office', name: '관아', icon: '衙', sub: '임무 · 등용 · 통치' },
-    { id: 'tavern', name: '주점', icon: '酒', sub: '정보 · 인연 · 소문' },
-    { id: 'drill', name: '훈련장', icon: '校', sub: '수련 · 병사 · 일기토' },
-    { id: 'market', name: '시장', icon: '市', sub: '군량 · 병기 · 교역' },
-    { id: 'home', name: '저택', icon: '宅', sub: '휴식 · 가족 · 혼례' },
-    { id: 'gate', name: '성문', icon: '門', sub: '출진 · 이동 · 밀회' }
+    { id: 'court', name: '내정', icon: '衙', sub: '임무 · 등용 · 통치', flavor: '관아의 마루는 낡았지만 아직 위엄이 남아 있다. 서기가 붓을 들고 나를 본다.' },
+    { id: 'army', name: '군비', icon: '校', sub: '수련 · 모병 · 부대', flavor: '모래바닥에 땀이 배어 있다. 창을 든 병사들의 그림자가 길게 늘어진다.' },
+    { id: 'social', name: '인연', icon: '酒', sub: '만남 · 의뢰 · 신분', flavor: '술과 기름 냄새, 웃음소리와 욕설이 뒤섞인다. 세상의 절반은 이곳에서 결정된다.' },
+    { id: 'life', name: '생활', icon: '市', sub: '군량 · 병기 · 가족', flavor: '좌판이 끝없이 이어진다. 곡식, 비단, 말, 그리고 사람의 목숨까지 값이 매겨진다.' },
+    { id: 'gate', name: '출정', icon: '門', sub: '전투 · 이동 · 자객', flavor: '성문은 두껍고 못은 녹슬었다. 이 문을 나서면 다른 세상이 있다.' }
+  ];
+
+  /* ---------------- 전략 중점 (HOI 스타일) ---------------- */
+  D.focusBranches = {
+    gov: { name: '내정', hanja: '治', color: '#5f9c7e' },
+    mil: { name: '군사', hanja: '軍', color: '#b0392f' },
+    pol: { name: '세력', hanja: '勢', color: '#d8b25e' }
+  };
+  // cost: 필요한 중점 포인트 / req: 선행 중점 / eff: 완료 효과
+  D.focusTree = [
+    { id: 'f_land', branch: 'gov', tier: 1, name: '둔전 개간', desc: '버려진 땅에 군사와 백성을 풀어 곡식을 심는다.', detail: '매달 병량 +12 · 소속 도시 민심 +2', cost: 1, req: [], eff: { foodMonth: 12, orderAll: 2 } },
+    { id: 'f_hukou', branch: 'gov', tier: 2, name: '호적 정리', desc: '숨은 백성과 땅을 장부에 올린다. 세금이 흐르기 시작한다.', detail: '매달 금 +45 · 민심 +2', cost: 1, req: ['f_land'], eff: { goldMonth: 45, orderAll: 2 } },
+    { id: 'f_academy', branch: 'gov', tier: 3, name: '학당 설립', desc: '관학을 세워 인재를 기른다. 이름난 선비들이 모인다.', detail: '등용 성공 +12% · 지력 +1 · 명성 +5', cost: 2, req: ['f_hukou'], eff: { recruitBonus: 12, stat: { intel: 1 }, fame: 5 } },
+    { id: 'f_relief', branch: 'gov', tier: 3, name: '상평창 개방', desc: '곡식 창고를 열어 굶주린 이들을 먹인다.', detail: '모든 성 민심 +8 · 명성 +8', cost: 2, req: ['f_hukou'], eff: { orderAll: 8, fame: 8 } },
+    { id: 'f_trade', branch: 'gov', tier: 3, name: '상로 개척', desc: '길을 닦고 관문세를 낮춰 상단을 부른다.', detail: '매달 금 +60 · 민심 +3', cost: 2, req: ['f_hukou'], eff: { goldMonth: 60, orderAll: 3 } },
+
+    { id: 'f_drill', branch: 'mil', tier: 1, name: '군율 확립', desc: '북소리 하나에 만 명이 움직이게 한다.', detail: '통솔 +1 · 부대 훈련 효과 +50%', cost: 1, req: [], eff: { stat: { command: 1 }, drillBonus: 0.5 } },
+    { id: 'f_iron', branch: 'mil', tier: 2, name: '철기 편성', desc: '철갑과 서량의 말로 중갑 기병을 만든다.', detail: '전투 피해 +12% · 병력 유지비 -15%', cost: 2, req: ['f_drill'], eff: { attackMult: 0.12, upkeepMult: -0.15 } },
+    { id: 'f_wall', branch: 'mil', tier: 2, name: '성벽 보수', desc: '돌과 흙을 쌓아 성을 다시 세운다.', detail: '모든 성 성벽 +1 · 민심 +2', cost: 2, req: ['f_drill'], eff: { wallsAll: 1, orderAll: 2 } },
+    { id: 'f_siege', branch: 'mil', tier: 3, name: '공성 병기', desc: '충차와 투석기를 만들고 공성법을 익힌다.', detail: '공성 시 적 성벽 보정 무시 30%', cost: 2, req: ['f_iron'], eff: { siegeMult: 0.3 } },
+    { id: 'f_elite', branch: 'mil', tier: 3, name: '정예 부대', desc: '가장 강한 자들만 남겨 한 부대로 묶는다.', detail: '전투 피해 +10% · 병력 상한 +25%', cost: 3, req: ['f_iron', 'f_wall'], eff: { attackMult: 0.1, troopCap: 0.25 } },
+
+    { id: 'f_banner', branch: 'pol', tier: 1, name: '대의를 내걸다', desc: '깃발에 쓸 한마디를 정한다. 사람은 그 말을 따라온다.', detail: '명성 +10 · 등용 성공 +8%', cost: 1, req: [], eff: { fame: 10, recruitBonus: 8 } },
+    { id: 'f_alliance', branch: 'pol', tier: 2, name: '제후와 손잡다', desc: '사신의 혀와 예물로 적을 줄인다.', detail: '외교 성공 +20% · 관계 개선', cost: 2, req: ['f_banner'], eff: { diplomacyBonus: 20, relation: 15 } },
+    { id: 'f_emperor', branch: 'pol', tier: 3, name: '천자를 끼다', desc: '황제의 이름으로 제후를 부른다. 명분은 칼보다 무겁다.', detail: '명성 +20 · 매달 금 +30 · 세력 +200', cost: 3, req: ['f_alliance'], eff: { fame: 20, goldMonth: 30, power: 200 } },
+    { id: 'f_unify', branch: 'pol', tier: 4, name: '천하 통일의 길', desc: '천하를 하나로 묶을 큰 그림을 세운다.', detail: '전투 피해 +10% · 명성 +15 · 지휘 +2', cost: 3, req: ['f_emperor'], eff: { attackMult: 0.1, fame: 15, stat: { command: 2 } } },
+    { id: 'f_renown', branch: 'pol', tier: 2, name: '인망을 얻다', desc: '이름이 곧 병력이 된다. 사람들이 스스로 찾아온다.', detail: '병력 상한 +30% · 명성 +6', cost: 2, req: ['f_banner'], eff: { troopCap: 0.3, fame: 6 } }
+  ];
+
+  /* ---------------- 인연 등급 ---------------- */
+  D.bondLevels = [
+    { at: 90, name: '생사지교', color: '#d8b25e', perk: '지원군 · 전용 이벤트' },
+    { at: 70, name: '막역지우', color: '#9ac4a6', perk: '원조 요청 · 지휘 +3' },
+    { at: 50, name: '친우', color: '#cbb98f', perk: '등용 성공 +10% · 지휘 +2' },
+    { at: 30, name: '알음', color: '#a99a7f', perk: '등용 성공 +5%' },
+    { at: -100, name: '무관심', color: '#7d715d', perk: '아직 인연이 없다' }
+  ];
+
+  // 이름난 인물 — 찾아가 만날 수 있는 대상
+  D.legends = [
+    'caocao', 'liubei', 'guanyu', 'zhangfei', 'zhaoyun', 'zhugeliang', 'pangtong', 'fazheng', 'xushu',
+    'zhouyu', 'sunquan', 'sunce', 'lusu', 'luxun', 'taishici', 'ganning', 'huanggai',
+    'lvbu', 'diaochan', 'chengong', 'gaoshun', 'zhangliao',
+    'xiahoudun', 'dianwei', 'guojia', 'xunyu', 'simayi', 'xuhuang', 'pangde',
+    'huangzhong', 'machao', 'mateng', 'weiyan', 'jiangwei', 'yuanshao', 'dongzhuo', 'wangyun', 'huaxiong'
+  ];
+
+  /* ---------------- 이름난 인물 조우 이벤트 ---------------- */
+  // charId 인물과의 만남. 선택에 따라 호감도가 오르고, 인연 등급이 오르면 원조·지원군이 따라온다.
+  D.encounters = [
+    {
+      id: 'meet_caocao', charId: 'caocao', w: 6,
+      cond: s => true,
+      title: '술잔 너머의 간웅',
+      text: '주점의 가장 안쪽 자리. 수염이 짙은 사내가 술잔을 굴리며 나를 본다. "그대, 내 이름을 아시오?" 조조다. 천하의 사람을 값으로 매기는 남자.',
+      choices: [
+        { label: '값을 먼저 말한다', hint: '실리 · 호감도 크게', aff: 16, text: '조조는 소리 내어 웃었다. "좋다. 값을 아는 자를 나는 아낀다." 술잔이 내 앞으로 밀려왔다.', eff: { fame: 2 } },
+        { label: '천하를 논한다', hint: '지력 판정 · 성공 시 큰 호감', check: { stat: 'intel', dc: 62 }, success: { text: '내가 말을 마치자 조조의 눈이 가늘어졌다. "그대 같은 자가 내 진영에 없구나."', aff: 22, eff: { fame: 4 } }, fail: { text: '조조는 고개를 저었다. "말은 많고 근거는 적군." 그래도 기억에는 남았다.', aff: 5 } },
+        { label: '조용히 예를 갖춘다', hint: '무난함', aff: 8, text: '조조는 잠깐 나를 보다가 고개를 끄덕였다. "예를 아는 사람은 적어."' }
+      ]
+    },
+    {
+      id: 'meet_liubei', charId: 'liubei', w: 7,
+      cond: s => true,
+      title: '눈물의 인덕',
+      text: '길가에서 아이를 안고 있는 사내. 낡은 옷인데 눈빛은 깊다. 유비다. 그는 아이를 내려놓고 내게 두 손을 모았다.',
+      choices: [
+        { label: '아이를 함께 돌본다', hint: '인덕 · 큰 호감', aff: 20, text: '유비는 내 손을 잡았다. "이 난세에 약한 자를 먼저 보는 이가 있습니까." 그의 손은 거칠었다.', eff: { fame: 3 } },
+        { label: '천하의 뜻을 묻는다', hint: '지력 판정', check: { stat: 'charm', dc: 58 }, success: { text: '유비는 오래 침묵하다가 말했다. "내가 세상을 버리지 않으면, 세상도 나를 버리지 않을 것입니다."', aff: 18, eff: { fame: 4 } }, fail: { text: '그는 웃기만 했다. 대답 대신 아이의 이불을 여미었다.', aff: 6 } },
+        { label: '호의를 거절한다', hint: '무관심', aff: -2, text: '유비는 아쉬운 듯 고개를 숙였다. "언젠가 다시 뵙기를."' }
+      ]
+    },
+    {
+      id: 'meet_guanyu', charId: 'guanyu', w: 6,
+      cond: s => true,
+      title: '푸른 칼의 사내',
+      text: '긴 수염의 사내가 칼을 닦고 있다. 칼날이 아니라 눈이 먼저 사람을 벤다. 관우. 그는 고개도 들지 않는다.',
+      choices: [
+        { label: '의를 말한다', hint: '의절 · 큰 호감', aff: 22, text: '관우가 칼을 세웠다. "의를 말하는 자는 많다. 의를 지키는 자는 적지." 그는 내 눈을 오래 보았다.', eff: { fame: 3 } },
+        { label: '무예를 겨룬다', hint: '무력 판정 · 위험', check: { stat: 'might', dc: 72 }, success: { text: '세 합을 견뎠다. 관우가 칼을 거두었다. "그 손, 버릴 손이 아니군."', aff: 20, eff: { hp: -6, fame: 5 } }, fail: { text: '한 합에 목검을 떨어뜨렸다. 관우는 아무 말 없이 칼을 닦았다.', aff: 4, eff: { hp: -10 } } },
+        { label: '술을 건넨다', hint: '소소한 호감', aff: 8, text: '관우는 술잔을 받아 단숨에 비웠다. "고맙소." 그 한마디로 충분했다.' }
+      ]
+    },
+    {
+      id: 'meet_zhangfei', charId: 'zhangfei', w: 6,
+      cond: s => true,
+      title: '천둥 같은 목소리',
+      text: '골목이 울린다. "비켜라!" 장팔사모를 든 거구가 지나간다. 장비. 그는 나를 보고 발을 멈춘다. "너, 나를 피하지 않았군."',
+      choices: [
+        { label: '맞서 소리친다', hint: '무력 판정 · 호감', check: { stat: 'might', dc: 60 }, success: { text: '장비가 배를 잡고 웃었다. "하! 이 녀석 마음에 든다!"', aff: 20, eff: { fame: 3 } }, fail: { text: '목이 쉬었다. 장비는 어깨를 두드렸다. "목소리는 작아도 뼈는 있구나."', aff: 10 } },
+        { label: '술을 사겠다고 한다', hint: '호탕함', aff: 16, eff: { gold: -30 }, text: '장비는 내 어깨를 잡아끌었다. "좋다! 오늘은 내가 사겠다!" 결국 내가 냈지만, 그는 웃고 있었다.' },
+        { label: '조용히 비켜선다', hint: '무난함', aff: 3, text: '장비는 잠깐 나를 보다가 지나갔다.' }
+      ]
+    },
+    {
+      id: 'meet_zhaoyun', charId: 'zhaoyun', w: 5,
+      cond: s => true,
+      title: '백룡의 창',
+      text: '성문 앞, 은빛 갑옷의 사내가 창을 세우고 서 있다. 조운. 그는 지나가는 사람마다 이름을 확인하듯 눈을 맞춘다.',
+      choices: [
+        { label: '지켜야 할 것을 묻는다', hint: '충용 · 호감', aff: 18, text: '조운은 잠시 생각했다. "제가 지키는 것은 사람입니다. 성이 아니라." 그의 목소리는 낮고 단단했다.', eff: { fame: 2 } },
+        { label: '창술을 청한다', hint: '무력 판정', check: { stat: 'might', dc: 65 }, success: { text: '창을 맞부딪쳤다. 조운이 미소 지었다. "기초가 단단하군요."', aff: 16, eff: { hp: -5, stat: { might: 1 } } }, fail: { text: '창이 손에서 미끄러졌다. 조운은 부드럽게 말했다. "급하지 않아도 됩니다."', aff: 8, eff: { hp: -6 } } },
+        { label: '이름을 기억한다고 말한다', hint: '무난함', aff: 10, text: '조운은 조금 놀란 얼굴이었다. "이 난세에 이름을 기억해 주는 이가 있군요."' }
+      ]
+    },
+    {
+      id: 'meet_zhugeliang', charId: 'zhugeliang', w: 5,
+      cond: s => s.world.flags.zhuge_joined || s.player.fame >= 25 || s.player.cityId === 'xiangyang',
+      title: '와룡의 초가',
+      text: '대나무 숲 끝, 초가의 문이 열린다. 부채를 든 젊은 사내가 나를 본다. 제갈량. "세 번을 찾아온 이가 있어 문을 열었습니다. 그대는 몇 번째입니까."',
+      choices: [
+        { label: '천하를 셋으로 나누는 계책을 청한다', hint: '지력 판정 · 큰 호감', check: { stat: 'intel', dc: 70 }, success: { text: '제갈량은 부채를 접었다. "그대는 들을 귀가 있군요. 앉으십시오." 밤이 새는 줄 몰랐다.', aff: 26, eff: { fame: 5, stat: { intel: 1 } } }, fail: { text: '그는 부채로 입을 가렸다. "아직 때가 아닙니다. 때가 되면 다시 오십시오."', aff: 8 } },
+        { label: '정성으로 세 번 절한다', hint: '삼고초려 · 호감', aff: 18, text: '제갈량은 한참 나를 보다가 길을 비켰다. "정성은 값이 없어서 값이 있습니다."' },
+        { label: '돌아간다', hint: '무관심', aff: 0, text: '문이 조용히 닫혔다. 대나무만 남았다.' }
+      ]
+    },
+    {
+      id: 'meet_zhouyu', charId: 'zhouyu', w: 5,
+      cond: s => true,
+      title: '미주랑의 거문고',
+      text: '누각 위에서 거문고 소리가 흐른다. 술잔을 든 사내가 연주자를 돌아본다. 주유. "음 하나 틀렸는데, 그대는 들었소?"',
+      choices: [
+        { label: '틀린 음을 짚는다', hint: '지력 판정 · 큰 호감', check: { stat: 'intel', dc: 62 }, success: { text: '주유가 크게 웃었다. "강동에 나를 아는 이는 많아도, 귀를 가진 이는 드물지."', aff: 22, eff: { fame: 3 } }, fail: { text: '주유는 고개를 저었다. "음은 마음에서 나오는 법." 그래도 술을 권했다.', aff: 7 } },
+        { label: '음악을 청한다', hint: '풍류', aff: 14, text: '주유는 한 곡을 더 탔다. 강 건너 조조의 군영이 잠시 잊혔다.' },
+        { label: '전략을 묻는다', hint: '무난함', aff: 10, text: '주유는 술잔을 내려놓았다. "전략은 말이 아니라 배치로 말하는 것."' }
+      ]
+    },
+    {
+      id: 'meet_sunquan', charId: 'sunquan', w: 4,
+      cond: s => true,
+      title: '강동의 소년 군주',
+      text: '푸른 눈의 젊은 주인이 나를 본다. 손권. 형의 자리를 이어받은 소년은 이미 늙은 자의 눈을 하고 있다.',
+      choices: [
+        { label: '강동의 인재를 논한다', hint: '정치 판정', check: { stat: 'politics', dc: 58 }, success: { text: '손권의 눈이 빛났다. "사람을 아는 것이 병법이라면, 그대는 내 병법을 알아본 셈이오."', aff: 20, eff: { fame: 3 } }, fail: { text: '"강동의 사람을 함부로 논하지 마시오." 목소리는 낮았지만 차가웠다.', aff: 4 } },
+        { label: '충성을 맹세한다', hint: '무난함', aff: 12, text: '손권은 한참 나를 보다가 고개를 끄덕였다. "말은 됐소. 행동으로 보이시오."' },
+        { label: '조용히 물러난다', hint: '무관심', aff: 0, text: '그는 다시 지도로 눈을 돌렸다.' }
+      ]
+    },
+    {
+      id: 'meet_lvbu', charId: 'lvbu', w: 4,
+      cond: s => true,
+      title: '천하무쌍',
+      text: '말발굽 소리가 천지를 가른다. 적토마 위의 사내가 방천화극을 세운다. 여포. "나와 겨룰 자, 나서라!" 아무도 나서지 않는다.',
+      choices: [
+        { label: '앞으로 나선다', hint: '무력 판정 · 매우 위험', check: { stat: 'might', dc: 80 }, success: { text: '한 합을 버텼다. 여포가 웃었다. "살아남았군. 그것만으로 이름을 얻었다."', aff: 24, eff: { fame: 8, hp: -18 } }, fail: { text: '극이 어깨를 스쳤다. 피가 흘렀지만 목숨은 붙었다. 여포는 흥미를 잃고 말을 돌렸다.', aff: 6, eff: { hp: -30 } } },
+        { label: '그의 무용을 칭송한다', hint: '호감', aff: 16, text: '여포는 칭송을 싫어하지 않는다. "천하에 나를 모르는 자는 없지." 그는 웃으며 지나갔다.' },
+        { label: '몸을 숨긴다', hint: '안전', aff: 0, text: '그가 지나간 자리에는 흙먼지만 남았다.' }
+      ]
+    },
+    {
+      id: 'meet_diaochan', charId: 'diaochan', w: 3,
+      cond: s => true,
+      title: '낙양의 노래',
+      text: '연회의 끝, 붉은 등 아래에서 한 여인이 노래한다. 초선. 노래가 끝나자 그녀가 나를 본다. "장군은 무엇을 위해 싸우십니까."',
+      choices: [
+        { label: '사람을 위해 싸운다고 답한다', hint: '매력 판정', check: { stat: 'charm', dc: 60 }, success: { text: '그녀의 눈에 물기가 스쳤다. "그 말을 믿는 사람이 또 있었으면 좋겠습니다."', aff: 20, eff: { fame: 2 } }, fail: { text: '그녀는 잠시 웃고는 고개를 숙였다. "모두 그렇게 말합니다."', aff: 6 } },
+        { label: '노래를 청한다', hint: '풍류', aff: 14, text: '그녀는 한 곡을 더 불렀다. 등불이 흔들리고, 노래가 오래 남았다.' },
+        { label: '예를 갖춰 물러난다', hint: '무난함', aff: 6, text: '그녀는 조용히 답례했다.' }
+      ]
+    },
+    {
+      id: 'meet_dianwei', charId: 'dianwei', w: 3,
+      cond: s => true,
+      title: '쌍철극의 사내',
+      text: '주점 문을 지키는 거구가 나를 막는다. 말이 없다. 눈빛만으로 길을 묻는다. 전위다.',
+      choices: [
+        { label: '술을 한 잔 건넨다', hint: '호감', aff: 16, eff: { gold: -20 }, text: '전위는 술잔을 받아 단숨에 비웠다. 그리고 처음으로 입을 열었다. "들어가시오."' },
+        { label: '힘을 겨룬다', hint: '무력 판정', check: { stat: 'might', dc: 68 }, success: { text: '팔씨름에서 반쯤 버텼다. 전위가 낮게 웃었다. "쓸 만하군."', aff: 14 }, fail: { text: '손목이 뚝 소리를 냈다. 전위는 미안한 얼굴로 물러섰다.', aff: 5, eff: { hp: -8 } } },
+        { label: '조용히 지나간다', hint: '무관심', aff: 0, text: '그는 다시 문을 지켰다.' }
+      ]
+    },
+    {
+      id: 'meet_guojia', charId: 'guojia', w: 4,
+      cond: s => true,
+      title: '귀재의 수수께끼',
+      text: '술에 취한 젊은 사내가 탁자에 엎드려 있다. 고개를 들더니 웃는다. 곽가. "그대, 한 가지 수수께끼를 풀 수 있겠소? 적의 마음은 어디에 있소?"',
+      choices: [
+        { label: '적의 두려움 속에 있다', hint: '지력 판정 · 큰 호감', check: { stat: 'intel', dc: 68 }, success: { text: '곽가가 박수를 쳤다. "정답은 아니지만, 내가 원한 답이오. 천하에 나를 이긴 자는 없는데, 그대는 절반 이겼소."', aff: 24, eff: { fame: 3 } }, fail: { text: '곽가는 다시 엎드렸다. "틀렸소. 하지만 틀린 답도 술값은 되지."', aff: 7 } },
+        { label: '함께 술을 마신다', hint: '호감', aff: 14, eff: { gold: -25 }, text: '곽가는 내 어깨를 두드렸다. "좋아, 오늘은 천하 이야기만 하자."' },
+        { label: '자리를 뜬다', hint: '무관심', aff: 0, text: '그는 다시 잠들었다.' }
+      ]
+    },
+    {
+      id: 'meet_xunyu', charId: 'xunyu', w: 3,
+      cond: s => true,
+      title: '향을 피우는 재상',
+      text: '관아의 조용한 방. 향이 타고 있다. 순욱이 문서에서 눈을 든다. "한실은 아직 살아 있습니다. 그것을 믿으십니까."',
+      choices: [
+        { label: '믿는다고 답한다', hint: '충한 · 호감', aff: 18, text: '순욱은 오래 침묵했다. "그 말을 하는 자가 아직 있다는 것만으로, 제가 버틸 이유가 생겼습니다."', eff: { fame: 2 } },
+        { label: '새 시대를 논한다', hint: '정치 판정', check: { stat: 'politics', dc: 64 }, success: { text: '순욱은 향을 껐다. "시대를 논하는 자는 시대에 살아남지 못합니다. 그러나... 그대 말에도 일리가 있군요."', aff: 12 }, fail: { text: '그의 눈이 차가워졌다. "나가 주십시오."', aff: -4 } },
+        { label: '조용히 물러난다', hint: '무난함', aff: 4, text: '향 연기가 문틈으로 빠져나갔다.' }
+      ]
+    },
+    {
+      id: 'meet_simayi', charId: 'simayi', w: 3,
+      cond: s => true,
+      title: '기다리는 자',
+      text: '성벽 위, 한 사내가 지평선을 보고 있다. 사마의. "이기는 법을 아십니까? 이기지 않는 법을 아는 것이 먼저입니다."',
+      choices: [
+        { label: '기다림의 값을 묻는다', hint: '지력 판정', check: { stat: 'intel', dc: 66 }, success: { text: '사마의가 처음으로 나를 돌아보았다. "그대는 참을 줄 아는 눈이군. 드문 눈이오."', aff: 20, eff: { stat: { intel: 1 } } }, fail: { text: '"아직 모르는군요." 그는 다시 지평선을 보았다.', aff: 5 } },
+        { label: '함께 기다린다', hint: '인내', aff: 14, text: '우리는 해가 질 때까지 아무 말도 하지 않았다. 이상하게 마음이 편했다.' },
+        { label: '돌아간다', hint: '무관심', aff: 0, text: '그는 돌아보지 않았다.' }
+      ]
+    },
+    {
+      id: 'meet_huangzhong', charId: 'huangzhong', w: 3,
+      cond: s => true,
+      title: '백발의 활',
+      text: '과녁 앞에 백발의 노장이 서 있다. 활시위가 팽 하고 울리자 백 걸음 밖의 잎이 떨어졌다. 황충. "젊은이, 활은 나이를 묻지 않네."',
+      choices: [
+        { label: '활을 배우겠다고 청한다', hint: '무력 판정', check: { stat: 'might', dc: 58 }, success: { text: '세 발 중 한 발을 맞혔다. 황충이 웃었다. "눈이 좋군. 활을 쓸 재목이오."', aff: 18, eff: { stat: { might: 1 } } }, fail: { text: '화살이 과녁을 스쳤다. 황충은 내 손목을 고쳐 잡아주었다. "급하면 더 틀리네."', aff: 9 } },
+        { label: '노익장을 칭송한다', hint: '호감', aff: 14, text: '황충은 콧수염을 쓰다듬었다. "칭찬은 고맙지만, 활이 더 고맙지."' },
+        { label: '지나간다', hint: '무관심', aff: 0, text: '뒤에서 또 한 발이 날아갔다.' }
+      ]
+    },
+    {
+      id: 'meet_taishici', charId: 'taishici', w: 3,
+      cond: s => true,
+      title: '약속의 활',
+      text: '나루터에서 사내가 배를 기다린다. 활을 무릎에 올려놓고. 태사자. "약속을 지키러 가는 길이오. 그대는 어디로 가시오?"',
+      choices: [
+        { label: '같은 길이라 답한다', hint: '의리 · 호감', aff: 18, text: '태사자는 웃으며 배에 자리를 내주었다. "길이 같은 자는 적이 아니지."' },
+        { label: '활을 겨뤄보자 한다', hint: '무력 판정', check: { stat: 'might', dc: 62 }, success: { text: '강 건너 닭을 맞혔다. 태사자가 눈을 크게 떴다. "강동에 이런 솜씨가!"', aff: 20, eff: { fame: 3 } }, fail: { text: '화살이 물에 떨어졌다. 태사자는 웃으며 말했다. "바람을 읽어야지."', aff: 7 } },
+        { label: '조용히 기다린다', hint: '무난함', aff: 5, text: '배가 왔다. 그는 먼저 올랐다.' }
+      ]
+    },
+    {
+      id: 'meet_ganning', charId: 'ganning', w: 3,
+      cond: s => true,
+      title: '수적의 방울',
+      text: '주점에 방울 소리가 울린다. 허리에 방울을 단 사내가 의자에 발을 올리고 앉아 있다. 감녕. "술 한 잔에 내 이야기를 들려주지."',
+      choices: [
+        { label: '이야기를 청한다', hint: '호쾌 · 호감', aff: 16, eff: { gold: -25 }, text: '감녕은 밧줄 하나로 적진을 오간 이야기를 했다. 술잔이 몇 번이나 비었는지 모른다. 아침에 깨어보니 그는 내 옆에서 코를 골고 있었다.' },
+        { label: '배를 타보자 한다', hint: '통솔 판정', check: { stat: 'command', dc: 58 }, success: { text: '거센 물살을 함께 건넜다. 감녕이 소리쳤다. "이 정도면 내 부하로 쓸 만하겠군!"', aff: 18 }, fail: { text: '뱃멀미로 고생했다. 감녕은 배를 잡고 웃었다. "뭍 사람은 어쩔 수 없지."', aff: 8 } },
+        { label: '조용히 지나간다', hint: '무관심', aff: 0, text: '방울 소리가 멀어졌다.' }
+      ]
+    },
+    {
+      id: 'meet_pangtong', charId: 'pangtong', w: 3,
+      cond: s => true,
+      title: '봉추의 계책',
+      text: '못생긴 얼굴의 사내가 지도 위에 손가락을 굴리고 있다. 방통. "사람들은 내 얼굴을 보고 내 말을 잊지. 그대는 어떻소?"',
+      choices: [
+        { label: '얼굴이 아니라 계책을 보겠다', hint: '지력 판정 · 큰 호감', check: { stat: 'intel', dc: 64 }, success: { text: '방통은 지도에 손가락을 찍었다. "여기. 이 길로 가면 성 하나가 그대 것이오. 대신 내 말을 잊지 마시오."', aff: 24, eff: { merit: 8 } }, fail: { text: '그는 고개를 저었다. "말은 좋은데, 눈이 따라오지 않는군."', aff: 6 } },
+        { label: '술을 사겠다고 한다', hint: '호감', aff: 12, eff: { gold: -20 }, text: '방통은 술을 받아 마시며 웃었다. "이런 대접은 오랜만이오."' },
+        { label: '자리를 뜬다', hint: '무관심', aff: 0, text: '그는 다시 지도만 보았다.' }
+      ]
+    },
+    {
+      id: 'meet_yuanshao', charId: 'yuanshao', w: 3,
+      cond: s => true,
+      title: '명문의 그늘',
+      text: '큰 저택의 연회. 사세삼공의 이름을 걸고 앉은 사내가 술잔을 든다. 원소. "이 자리에 앉은 것만으로 그대의 이름은 오를 것이오."',
+      choices: [
+        { label: '가문의 이름을 칭송한다', hint: '정치 판정', check: { stat: 'politics', dc: 55 }, success: { text: '원소는 흡족한 얼굴로 술을 마셨다. "그대는 예를 아는 사람이오."', aff: 16, eff: { fame: 3 } }, fail: { text: '그의 눈이 흐려졌다. "칭찬이 지나치면 값이 떨어지오."', aff: 4 } },
+        { label: '하북의 군세를 논한다', hint: '무난함', aff: 12, text: '원소는 군세 자랑을 늘어놓았다. 나는 고개를 끄덕이며 그의 결단이 반 박자 늦다는 것을 생각했다.' },
+        { label: '조용히 물러난다', hint: '무관심', aff: 0, text: '연회는 계속되었다.' }
+      ]
+    },
+    {
+      id: 'meet_zhangliao', charId: 'zhangliao', w: 3,
+      cond: s => true,
+      title: '합비의 이름',
+      text: '군영의 깃발 아래, 사내가 지도를 접는다. 장료. "성을 지키는 것과 이름을 지키는 것, 어느 쪽이 무겁소?"',
+      choices: [
+        { label: '이름이 무겁다고 답한다', hint: '통솔 판정', check: { stat: 'command', dc: 60 }, success: { text: '장료는 잠시 나를 보다가 고개를 끄덕였다. "맞소. 성은 잃어도 이름은 남지."', aff: 18 } },
+        { label: '성을 지키는 것이 먼저라 답한다', hint: '호감', aff: 14, text: '장료는 피곤한 듯 웃었다. "그 말을 하는 자가 오래 살아남지. 나처럼."' },
+        { label: '대답하지 않는다', hint: '무관심', aff: 2, text: '그는 다시 지도를 폈다.' }
+      ]
+    }
+  ];
+
+  /* ---------------- 수시 이벤트 (전황·정세) ---------------- */
+  D.quickEvents = [
+    {
+      id: 'q_border_clash', w: 7, cond: s => E.neighbors(s.player.cityId).length > 0,
+      title: '국경의 작은 충돌',
+      text: '인접한 성의 병사들이 국경 마을에 불을 질렀다는 소식이 들린다. 사람들이 성문 앞에 모여 무언가를 기다린다.',
+      choices: [
+        { label: '앞장서서 마을을 구한다', hint: '명성 · 체력', eff: { fame: 5, hp: -10, infamy: -1 }, text: '불길 속에서 노인을 업고 나왔다. 마을 사람들이 내 이름을 물었다.' },
+        { label: '군사를 보내 막는다', hint: '병력 소모 · 공적', req: s => s.player.troops >= 100, eff: { troops: -40, merit: 6, fame: 3 }, text: '병사들이 국경에 깃발을 세웠다. 약탈자들은 물러갔다.' },
+        { label: '관망한다', hint: '아무 일도 없다', eff: { fame: -1 }, text: '성문이 닫혔다. 연기가 하늘로 올라갔다.' }
+      ]
+    },
+    {
+      id: 'q_grain_convoy', w: 6, cond: s => true,
+      title: '군량 수송대',
+      text: '관아의 수송대가 성문을 나선다. 호위가 부족해 보인다. 관리가 내게 눈을 맞춘다.',
+      choices: [
+        { label: '호위를 맡는다', hint: '공적 · 금', eff: { merit: 7, gold: 120, hp: -4 }, text: '사흘 밤낮을 걸어 수송대를 지켰다. 관리가 은자를 쥐여주었다.' },
+        { label: '병사를 붙여준다', hint: '병력 -20', req: s => s.player.troops >= 50, eff: { troops: -20, merit: 4, fame: 2 }, text: '내 병사들이 수송대의 뒤를 따랐다.' },
+        { label: '모른 척한다', hint: '', text: '수송대는 먼지와 함께 사라졌다.' }
+      ]
+    },
+    {
+      id: 'q_refugee_wave', w: 6, cond: s => true,
+      title: '밀려오는 유민',
+      text: '북쪽에서 유민의 행렬이 성문 앞에 닿았다. 아이와 노인, 지친 소. 성문을 열어달라는 소리가 이어진다.',
+      choices: [
+        { label: '성문을 열고 곡식을 나눈다', hint: '병량 25 · 명성', req: s => s.player.food >= 25, eff: { food: -25, fame: 8, order: 4, infamy: -2 }, text: '성 안이 북적였다. 아이들이 곡식 자루 사이에서 웃었다.' },
+        { label: '장정만 받아들인다', hint: '병력 +80 · 악명', eff: { troops: 80, infamy: 3, fame: 1 }, text: '사내들이 창을 들었다. 노인과 아이들은 성문 밖에서 돌아섰다.' },
+        { label: '문을 닫는다', hint: '악명 +2', eff: { infamy: 2, order: -2 }, text: '성문이 닫혔다. 밤새 문을 두드리는 소리가 들렸다.' }
+      ]
+    },
+    {
+      id: 'q_hero_rumor', w: 6, cond: s => s.player.fame >= 15,
+      title: '이름이 도는 밤',
+      text: '주점마다 내 이름이 오간다는 이야기를 들었다. 어떤 이는 나를 영웅이라 부르고, 어떤 이는 벼락출세한 건방진 놈이라 부른다.',
+      choices: [
+        { label: '술값을 내고 이야기를 듣는다', hint: '금 30 · 명성', eff: { gold: -30, fame: 4 }, text: '사내들은 신이 나서 내 이야기를 했다. 절반은 거짓이었지만, 나쁘지 않았다.' },
+        { label: '이름을 낮춘다', hint: '겸손', eff: { fame: -1, infamy: -2 }, text: '나는 고개를 저었다. "나는 아직 아무것도 아니다." 누군가 고개를 끄덕였다.' },
+        { label: '도전자를 기다린다', hint: '공적', eff: { merit: 3, fame: 2 }, text: '주점 문이 열리고 사내가 들어왔다. "당신이 그 사람입니까?" 싸움은 짧았다.' }
+      ]
+    },
+    {
+      id: 'q_market_boom', w: 5, cond: s => true,
+      title: '장시의 활기',
+      text: '남쪽에서 상단이 들어왔다. 비단과 소금이 쏟아지고, 값이 하루 만에 반으로 떨어졌다.',
+      choices: [
+        { label: '싸게 사서 쌓아둔다', hint: '금 120 → 병량', req: s => s.player.gold >= 120, eff: { gold: -120, food: 45 }, text: '창고가 곡식으로 가득 찼다. 상인은 이상한 얼굴로 나를 보았다.' },
+        { label: '값을 받고 팔아넘긴다', hint: '금 +', eff: { gold: 90, fame: 1 }, text: '내가 가진 것을 모두 팔았다. 주머니가 두둑해졌다.' },
+        { label: '구경만 한다', hint: '', text: '장시의 소란은 사흘 만에 잦아들었다.' }
+      ]
+    },
+    {
+      id: 'q_spy_caught', w: 5, cond: s => s.player.factionId || s.player.troops >= 100,
+      title: '잡힌 첩자',
+      text: '병사들이 사내 하나를 끌고 왔다. 품에서 우리 성의 지도가 나왔다. 그는 이를 악물고 아무 말도 하지 않는다.',
+      choices: [
+        { label: '설득해 내 사람으로 만든다', hint: '매력 판정', check: { stat: 'charm', dc: 62 }, success: { text: '사내는 결국 입을 열었다. 적의 배치가 종이 위에 옮겨졌다.', eff: { merit: 10, fame: 3 } }, fail: { text: '그는 끝까지 침묵했다. 감옥에 갇혔지만, 다음 날 사라졌다.', eff: { infamy: 2 } } },
+        { label: '역으로 거짓 정보를 흘린다', hint: '지력 판정', check: { stat: 'intel', dc: 58 }, success: { text: '거짓 배치도를 들고 돌아간 첩자는 적을 산으로 이끌었다.', eff: { merit: 8, gold: 60 } }, fail: { text: '거짓은 읽혔다. 적은 오히려 대비를 세웠다.', eff: { merit: 1 } } },
+        { label: '처형한다', hint: '악명', eff: { infamy: 4, order: -2 }, text: '광장에 목이 걸렸다. 성 안은 조용해졌다. 너무 조용했다.' }
+      ]
+    },
+    {
+      id: 'q_tiger_hunt', w: 4, cond: s => true,
+      title: '호랑이 사냥',
+      text: '산기슭에 호랑이가 내려와 소를 물었다는 소식. 사냥꾼들이 나를 찾아왔다. "장군님, 함께 가시지요."',
+      choices: [
+        { label: '직접 사냥에 나선다', hint: '무력 판정', check: { stat: 'might', dc: 62 }, success: { text: '호랑이의 목덜미를 맞혔다. 사냥꾼들이 내 이름을 외쳤다.', eff: { fame: 6, gold: 80, hp: -8 } }, fail: { text: '호랑이는 내 팔을 할퀴고 산으로 올라갔다. 사냥꾼들은 고개를 저었다.', eff: { hp: -18 } } },
+        { label: '사냥꾼에게 상을 준다', hint: '금 40 · 명성', eff: { gold: -40, fame: 4, order: 2 }, text: '사냥꾼들이 호랑이 가죽을 바쳤다. 나는 그것을 성문에 걸었다.' },
+        { label: '산에 제사를 지낸다', hint: '민심', eff: { order: 3, fame: 1 }, text: '향을 피우자 산이 조용해졌다. 백성들은 그렇게 믿었다.' }
+      ]
+    },
+    {
+      id: 'q_poem_contest', w: 4, cond: s => true,
+      title: '시회',
+      text: '관아의 뜰에서 시회가 열렸다. 선비들이 술잔을 들고 시를 짓는다. 누군가 나를 청했다.',
+      choices: [
+        { label: '한 수 짓는다', hint: '지력 판정', check: { stat: 'intel', dc: 55 }, success: { text: '내 시를 듣던 선비들이 조용해졌다. "무인이라기에 아깝습니다."', eff: { fame: 4, stat: { intel: 1 } } }, fail: { text: '박수가 나왔지만, 웃음이 섞여 있었다. 나도 같이 웃었다.', eff: { fame: 1 } } },
+        { label: '술만 마신다', hint: '사기', eff: { morale: 3 }, text: '시보다 술이 좋았다. 선비들이 고개를 저었지만 신경 쓰지 않았다.' },
+        { label: '군사 훈련을 권한다', hint: '공적', eff: { merit: 3 }, text: '선비들은 얼굴을 굳혔다. 나는 훈련장으로 갔다.' }
+      ]
+    },
+    {
+      id: 'q_omen', w: 4, cond: s => true,
+      title: '밤의 혜성',
+      text: '밤하늘에 긴 꼬리를 단 별이 떴다. 노인들이 수군거린다. "큰 별이 떨어질 징조다."',
+      choices: [
+        { label: '점을 친다', hint: '금 30 · 정보', eff: { gold: -30, fame: 2, merit: 2 }, text: '점쟁이는 말했다. "북쪽에서 큰 별이 떨어지고, 남쪽에서 새 별이 뜨옵니다."' },
+        { label: '백성을 다독인다', hint: '민심', eff: { order: 4, fame: 2 }, text: '광장에서 말했다. "별은 원래 떨어지는 법이다. 우리는 땅을 지킨다."' },
+        { label: '무시한다', hint: '', eff: { order: -1 }, text: '며칠 뒤 모두 잊었다.' }
+      ]
+    },
+    {
+      id: 'q_sword_master', w: 4, cond: s => true,
+      title: '검을 두고 간 사내',
+      text: '문 앞에 낡은 검이 놓여 있었다. 자루에 이름이 새겨져 있다. 누군가 나를 시험한 모양이다.',
+      choices: [
+        { label: '검을 들어본다', hint: '무력 판정', check: { stat: 'might', dc: 58 }, success: { text: '검이 손에 감겼다. 담 위에서 사내가 웃으며 사라졌다.', eff: { fame: 4, stat: { might: 1 } } }, fail: { text: '검이 무거웠다. 담 위에서 한숨 소리가 들렸다.', eff: { fame: -1 } } },
+        { label: '주인을 찾는다', hint: '명성', eff: { fame: 3, gold: 20 }, text: '사내는 검을 받고 고개를 숙였다. "이름을 기억하겠습니다."' },
+        { label: '내버려둔다', hint: '', text: '다음 날 검이 사라졌다.' }
+      ]
+    },
+    {
+      id: 'q_faction_offer', w: 4, cond: s => !s.player.factionId && s.player.fame >= 12,
+      title: '관직의 제안',
+      text: '낯선 사내가 찾아왔다. "우리 주군께서 그대의 이름을 들으셨습니다. 오시면 교위 자리를 주겠답니다."',
+      choices: [
+        { label: '사양하고 이름을 쌓는다', hint: '명성', eff: { fame: 3, merit: 2 }, text: '사내는 아쉬운 듯 돌아갔다. 자유는 아직 내 것이다.' },
+        { label: '만나러 가겠다고 한다', hint: '세력 정보', eff: { merit: 2, gold: 60 }, text: '사내는 웃으며 예물을 놓고 갔다. 선택은 아직 내 몫이다.' },
+        { label: '문을 닫는다', hint: '', eff: {}, text: '사내는 조용히 물러났다.' }
+      ]
+    },
+    {
+      id: 'q_soldier_song', w: 4, cond: s => s.player.troops >= 50,
+      title: '군영의 노래',
+      text: '밤 군영에서 병사들이 낮게 노래한다. 사랑하는 이를 그리워하는 노래다. 사기가 조금 올라간 듯하다.',
+      choices: [
+        { label: '함께 노래한다', hint: '사기', eff: { morale: 6, fame: 2 }, text: '병사들이 웃었다. 장군이 노래를 부르는 것을 처음 본 모양이다.' },
+        { label: '술을 풀어준다', hint: '병량 -6 · 사기', req: s => s.player.food >= 6, eff: { food: -6, morale: 8 }, text: '군영이 잠시 잔치가 되었다. 다음 날 훈련은 엉망이었다.' },
+        { label: '조용히 지나간다', hint: '', eff: {}, text: '노래는 새벽까지 이어졌다.' }
+      ]
+    }
   ];
 
   /* ---------------- 랜덤 사건 ---------------- */

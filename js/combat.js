@@ -58,6 +58,15 @@
       result: null
     };
     const b = C.battle;
+    // 인연·전략 중점의 지원
+    const cb = E.combatBonus();
+    b.player.cmd += cb.command || 0;
+    if (cb.support > 0) {
+      b.player.morale = E.clamp(b.player.morale + Math.round(cb.support * 0.3), 5, 100);
+      b.enemy.morale = E.clamp(b.enemy.morale - Math.round(cb.support * 0.2), 5, 100);
+      C.blog('인연을 맺은 이들이 보낸 지원군이 깃발을 세웠다. 적진이 술렁인다.', 'good');
+    }
+    if (cb.command > 0) C.blog('인연의 장수들이 조언을 보탰다. 지휘 +' + cb.command, 'good');
     C.blog('전투가 시작되었다 — ' + cityDef.name + ' (' + b.terrain + ', ' + b.weather + ')', 'turn');
     C.blog(opt.intro || '양군이 진을 펼쳤다. 북소리가 울린다.');
     return b;
@@ -106,14 +115,15 @@
     if (tactic === 'charge') mult *= 0.9 + (b.player.cav / Math.max(1, b.player.troops)) * 0.7;
 
     const pPower = b.player.troops * unitMod(b.player, b.terrain) * moraleFactor(b.player.morale) * (0.75 + b.player.cmd / 160);
-    const ePower = b.enemy.troops * unitMod(b.enemy, b.terrain) * moraleFactor(b.enemy.morale) * (0.75 + b.enemy.cmd / 160) * (b.playerSide === 'atk' && b.kind === 'siege' ? 1 + b.cityWalls * 0.045 : 1);
+    const cb = E.combatBonus();
+    const ePower = b.enemy.troops * unitMod(b.enemy, b.terrain) * moraleFactor(b.enemy.morale) * (0.75 + b.enemy.cmd / 160) * (b.playerSide === 'atk' && b.kind === 'siege' ? 1 + b.cityWalls * 0.035 * Math.max(0, 1 - (cb.siege || 0)) : 1);
 
     // 아군이 주는 피해
-    let dmgToEnemy = pPower * 0.075 * mult * (0.85 + E.rand() * 0.3);
+    let dmgToEnemy = pPower * 0.079 * mult * (0.85 + E.rand() * 0.3) * (cb.attack || 1);
     // 적이 주는 피해
     const eMatrix = D.tacticMatrix[eTac] || {};
     let eMult = eMatrix[tactic] || 1;
-    let dmgToPlayer = ePower * 0.065 * eMult * (0.85 + E.rand() * 0.3);
+    let dmgToPlayer = ePower * 0.052 * eMult * (0.85 + E.rand() * 0.3);
 
     if (tactic === 'wall') dmgToPlayer *= 0.55;
     if (tactic === 'feint') dmgToPlayer *= 0.6;
@@ -175,13 +185,12 @@
     b.result = result;
     const s = E.state, p = s.player;
     p.troops = b.player.troops;
-    const total = Math.max(1, b.player.startTroops);
-    const keep = b.player.troops / total;
-    p.army.inf = Math.max(0, Math.round(b.player.inf * keep));
-    p.army.cav = Math.max(0, Math.round(b.player.cav * keep));
-    p.army.arc = Math.max(0, Math.round(b.player.arc * keep));
-    const sum = p.army.inf + p.army.cav + p.army.arc;
-    if (sum > 0) p.troops = sum; else p.troops = b.player.troops;
+    const sumC = (b.player.inf + b.player.cav + b.player.arc) || 1;
+    const target = Math.max(0, b.player.troops);
+    p.army.inf = Math.round(b.player.inf / sumC * target);
+    p.army.cav = Math.round(b.player.cav / sumC * target);
+    p.army.arc = Math.max(0, target - p.army.inf - p.army.cav);
+    p.troops = p.army.inf + p.army.cav + p.army.arc;
     p.morale = E.clamp(b.player.morale, 5, 100);
     p.battlesWon += result === 'win' ? 1 : 0;
     p.battlesLost += result === 'lose' ? 1 : 0;
@@ -209,9 +218,10 @@
             E.state.world.factions[p.factionId] = { power: 200, relation: 0, alive: true, leader: 'player' };
             p.path = 'lord'; p.title = '군주'; p.rankLevel = 6;
             E.setOwner(b.cityId, p.factionId);
+            p.cityId = b.cityId;
             E.news(p.name + E.josa(p.name, 'i') + ' ' + E.cityDef(b.cityId).name + E.josa(E.cityDef(b.cityId).name, 'eul') + ' 차지하고 자립했다.');
           } else if (p.path === 'officer' && p.rankLevel >= 3) {
-            p.path = 'governor'; p.title = '태수'; E.city(b.cityId).governor = 'player';
+            p.path = 'governor'; p.title = '태수'; E.city(b.cityId).governor = 'player'; p.cityId = b.cityId;
           }
         }
         C.blog(E.cityDef(b.cityId).name + '을(를) 점령했다! 노획물 ' + spoils + '금.', 'good');
@@ -220,12 +230,12 @@
       E.checkUnification();
     } else if (result === 'lose') {
       C.blog('진형이 무너졌다. 패배다...', 'bad');
-      p.fame = E.clamp(p.fame - 4, 0, 100);
-      p.hp = E.clamp(p.hp - E.randInt(15, 35), 0, p.maxHp);
+      p.fame = E.clamp(p.fame - 3, 0, 100);
+      p.hp = E.clamp(p.hp - E.randInt(8, 20), 0, p.maxHp);
       p.injury = 2;
       E.log('전투에서 패했다. 몸과 마음이 모두 상했다.', 'bad');
       if (p.hp <= 0) { E.die('전사'); }
-      else if (E.chance(38)) { b.captured = true; C.blog('적의 포위망에 갇혔다. 항복밖에 길이 없다.', 'bad'); }
+      else if (E.chance(15)) { b.captured = true; C.blog('적의 포위망에 갇혔다. 항복밖에 길이 없다.', 'bad'); }
     } else if (result === 'draw') {
       C.blog('해가 저물어 양군이 물러났다. 승부는 나지 않았다.', '');
       p.hp = E.clamp(p.hp - 6, 0, p.maxHp);
@@ -394,7 +404,7 @@
         p.merit += 15;
         p.kills += 1;
         const eid = d.enemyId;
-        if (eid && s.world.chars[eid] && E.chance(30)) {
+        if (eid && s.world.chars[eid] && E.chance(12)) {
           s.world.chars[eid].alive = false;
           E.news(d.enemy.name + '이(가) 일기토에서 전사했다.');
           C.dlog(d.enemy.name + '의 목이 떨어졌다.', 'good');
@@ -418,7 +428,7 @@
           C.battle.player.morale = E.clamp(C.battle.player.morale - 20, 5, 100);
           C.blog('일기토 패배. 아군의 사기가 꺾였다.', 'bad');
         }
-        if (E.chance(18)) { E.log('일기토에서 깊은 상처를 입었다.', 'bad'); p.hp = E.clamp(p.hp - 20, 0, p.maxHp); }
+        if (E.chance(10)) { E.log('일기토에서 깊은 상처를 입었다.', 'bad'); p.hp = E.clamp(p.hp - 12, 0, p.maxHp); }
       }
       E.log(d.practice ? '연습에서 졌다. 아직 멀었다.' : '일기토에서 패했다. 목숨이 붙은 것이 다행이다.', 'bad');
     }
